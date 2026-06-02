@@ -1308,8 +1308,12 @@ function extractSubscriptionsVideos(ytInitialData) {
           console.log('[Subscriptions] lockupMetadataViewModel.title:', lmvm.title);
           const cmvm = lmvm.metadata?.contentMetadataViewModel;
           console.log('[Subscriptions] contentMetadataViewModel keys:', Object.keys(cmvm || {}));
-          if (cmvm) {
-            console.log('[Subscriptions] contentMetadataViewModel.metadataRows:', cmvm.metadataRows?.map(r => Object.keys(r)[0]));
+          if (cmvm?.metadataRows?.length > 0) {
+            const row0 = cmvm.metadataRows[0].metadataParts;
+            console.log('[Subscriptions] First metadataRow.metadataParts:', row0?.map(p => Object.keys(p)[0]));
+            if (row0?.[0]) {
+              console.log('[Subscriptions] First part:', row0[0]);
+            }
           }
         }
         loggedLockupKeys = true;
