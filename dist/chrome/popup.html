@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      width: 250px;
+      padding: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #FDF6EC;
+      color: #2D2012;
+    }
+    .container {
+      text-align: center;
+    }
+    h2 {
+      margin: 0 0 12px 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    button {
+      width: 100%;
+      padding: 10px;
+      border: 2px solid #8B4513;
+      border-radius: 4px;
+      background: #FDF6EC;
+      color: #2D2012;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    button:hover {
+      background: #8B4513;
+      color: #FDF6EC;
+    }
+    .status {
+      margin-top: 8px;
+      font-size: 12px;
+      opacity: 0.7;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Article Mode</h2>
+    <button id="toggleBtn">ON</button>
+    <div class="status">Click to toggle</div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
