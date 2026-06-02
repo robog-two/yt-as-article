@@ -231,6 +231,11 @@
   padding-left: 1em;
 }
 
+/* Hide YouTube by default to prevent pop-in */
+ytd-app {
+  display: none;
+}
+
 /* Browse page styling */
 html.yta-active {
   background: var(--yta-bg);
@@ -243,10 +248,6 @@ html.yta-active body {
   font-family: var(--yta-font);
   line-height: 1.8;
   font-size: 16px;
-}
-
-html.yta-active ytd-app {
-  display: none;
 }
 
 /* Links */

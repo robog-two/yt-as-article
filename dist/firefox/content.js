@@ -934,7 +934,7 @@ function undoTransform() {
   // Restore YouTube app shell
   const ytdApp = document.querySelector('ytd-app');
   if (ytdApp) {
-    ytdApp.style.display = '';
+    ytdApp.style.display = 'block';
   }
 }
 
