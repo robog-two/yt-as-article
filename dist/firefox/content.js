@@ -532,6 +532,16 @@ function getDescriptionDeck(description) {
   return truncated.length > 180 ? truncated.substring(0, 177) + '...' : truncated;
 }
 
+function hasMultipleSentences(text) {
+  if (!text) return false;
+  // Count periods followed by a space (proper sentence boundaries)
+  const sentencesWithSpace = (text.match(/\.\s/g) || []).length;
+  // Count total periods (includes sentences without trailing space)
+  const totalPeriods = (text.match(/\./g) || []).length;
+  // More than one sentence: at least one period+space AND at least 2 total periods
+  return sentencesWithSpace > 0 && totalPeriods > 1;
+}
+
 function extractComments() {
   const comments = [];
   const commentElements = document.querySelectorAll('ytd-comment-thread-renderer');
@@ -544,30 +554,33 @@ function extractComments() {
       const author = authorEl.textContent.trim();
       const text = textEl.textContent.trim();
 
-      const comment = {
-        author,
-        text,
-        replies: [],
-      };
+      // Only include comments with more than one sentence
+      if (hasMultipleSentences(text)) {
+        const comment = {
+          author,
+          text,
+          replies: [],
+        };
 
-      const replyEls = el.querySelectorAll(
-        'ytd-comment-renderer[slot="replies"] #content-text yt-formatted-string'
-      );
-      const replyAuthors = el.querySelectorAll(
-        'ytd-comment-renderer[slot="replies"] #author-text span'
-      );
+        const replyEls = el.querySelectorAll(
+          'ytd-comment-renderer[slot="replies"] #content-text yt-formatted-string'
+        );
+        const replyAuthors = el.querySelectorAll(
+          'ytd-comment-renderer[slot="replies"] #author-text span'
+        );
 
-      replyAuthors.forEach((replyAuthor, index) => {
-        const replyText = replyEls[index];
-        if (replyText) {
-          comment.replies.push({
-            author: replyAuthor.textContent.trim(),
-            text: replyText.textContent.trim(),
-          });
-        }
-      });
+        replyAuthors.forEach((replyAuthor, index) => {
+          const replyText = replyEls[index];
+          if (replyText) {
+            comment.replies.push({
+              author: replyAuthor.textContent.trim(),
+              text: replyText.textContent.trim(),
+            });
+          }
+        });
 
-      comments.push(comment);
+        comments.push(comment);
+      }
     }
   });
 

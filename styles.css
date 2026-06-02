@@ -203,32 +203,38 @@
 }
 
 .yta-comment {
-  margin: 2em 0;
-  padding: 1.5em 0;
-  border-bottom: 1px solid rgba(139, 69, 19, 0.2);
+  margin: 2.5em 0;
+  padding: 1.5em 1.5em;
+  border-left: 3px solid var(--yta-accent);
+  background-color: rgba(253, 246, 236, 0.5);
+  position: relative;
 }
 
 .yta-comment:last-child {
-  border-bottom: none;
+  margin-bottom: 0;
 }
 
 .yta-comment-author {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--yta-accent);
-  font-size: 15px;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .yta-comment-text {
-  margin: 0.5em 0 0 0;
+  margin: 0.75em 0 0 0;
   color: var(--yta-text);
-  line-height: 1.6;
+  line-height: 1.7;
+  font-size: 15px;
 }
 
 .yta-comment-reply {
-  margin: 1.5em 0 0 2em;
-  padding: 1em 0 0 0;
-  border-left: 2px solid var(--yta-accent);
-  padding-left: 1em;
+  margin: 1.5em 0 0 0;
+  padding: 1em 1.25em;
+  border-left: 2px solid rgba(139, 69, 19, 0.4);
+  background-color: rgba(253, 246, 236, 0.25);
+  font-size: 14px;
 }
 
 /* Hide YouTube by default to prevent pop-in */
