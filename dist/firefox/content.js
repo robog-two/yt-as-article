@@ -1289,11 +1289,18 @@ function extractSubscriptionsVideos(ytInitialData) {
     console.log('[Subscriptions] First 10 item types:', itemTypes);
 
     let loggedContentKeys = false;
+    let loggedLockupKeys = false;
     for (const item of contents) {
-      // richItemRenderer with richVideoRenderer
+      // richItemRenderer with richVideoRenderer or lockupViewModel
       if (item.richItemRenderer && !loggedContentKeys) {
         console.log('[Subscriptions] richItemRenderer.content keys:', Object.keys(item.richItemRenderer.content || {}));
         loggedContentKeys = true;
+      }
+
+      if (item.richItemRenderer?.content?.lockupViewModel && !loggedLockupKeys) {
+        console.log('[Subscriptions] lockupViewModel keys:', Object.keys(item.richItemRenderer.content.lockupViewModel));
+        console.log('[Subscriptions] lockupViewModel.metadata keys:', Object.keys(item.richItemRenderer.content.lockupViewModel.metadata || {}));
+        loggedLockupKeys = true;
       }
 
       const rv = item.richItemRenderer?.content?.richVideoRenderer;
