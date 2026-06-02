@@ -538,8 +538,8 @@ function hasMultipleSentences(text) {
   const sentencesWithSpace = (text.match(/\.\s/g) || []).length;
   // Count total periods (includes sentences without trailing space)
   const totalPeriods = (text.match(/\./g) || []).length;
-  // More than one sentence: at least one period+space AND at least 2 total periods
-  return sentencesWithSpace > 0 && totalPeriods > 1;
+  // Require at least 4 sentences: at least 3 period+space AND at least 4 total periods
+  return sentencesWithSpace >= 3 && totalPeriods >= 4;
 }
 
 function extractCommentsFromFrameworkUpdates(ytInitialData) {
