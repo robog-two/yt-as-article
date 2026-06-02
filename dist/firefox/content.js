@@ -600,16 +600,30 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
     }
 
     console.log('[Comments] Found ytInitialData, searching for continuation token...');
+    console.log('[Comments] ytInitialData top-level keys:', Object.keys(ytInitialData).slice(0, 20));
 
     // Find continuation token in secondaryContents or primary results
     let continuationToken = null;
+
+    // Log the structure to understand it
+    if (ytInitialData.secondaryContents) {
+      console.log('[Comments] secondaryContents keys:', Object.keys(ytInitialData.secondaryContents));
+      if (ytInitialData.secondaryContents.secondaryResults) {
+        console.log('[Comments] secondaryResults keys:', Object.keys(ytInitialData.secondaryContents.secondaryResults));
+        if (ytInitialData.secondaryContents.secondaryResults.results) {
+          console.log('[Comments] Found results array with', ytInitialData.secondaryContents.secondaryResults.results.length, 'items');
+        }
+      }
+    }
 
     // Try to find in secondaryContents (where comments usually are)
     if (ytInitialData.secondaryContents?.secondaryResults?.results) {
       console.log('[Comments] Checking secondaryContents.secondaryResults');
       const results = ytInitialData.secondaryContents.secondaryResults.results;
       console.log('[Comments] Found', results.length, 'items in results');
-      for (const item of results) {
+      for (let i = 0; i < results.length; i++) {
+        const item = results[i];
+        console.log(`[Comments] Item ${i} type:`, Object.keys(item)[0]);
         if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
           continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
           console.log('[Comments] Found token in secondaryContents');
@@ -633,18 +647,29 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
 
     // Debug: log the structure if token not found
     if (!continuationToken) {
-      console.log('[Comments] Token not found. Secondary contents structure:', {
-        hasSecondaryContents: !!ytInitialData.secondaryContents,
-        hasContents: !!ytInitialData.contents,
-        secondaryContentsKeys: Object.keys(ytInitialData.secondaryContents || {}),
-        contentsKeys: Object.keys(ytInitialData.contents || {})
-      });
+      console.log('[Comments] Token not found via standard paths. Logging full structure...');
+      console.log('[Comments] Root keys:', Object.keys(ytInitialData).slice(0, 30));
+
+      // Try to find in engagementPanels
+      if (ytInitialData.engagementPanels) {
+        console.log('[Comments] Found engagementPanels with', ytInitialData.engagementPanels.length, 'panels');
+        for (let i = 0; i < ytInitialData.engagementPanels.length; i++) {
+          const panel = ytInitialData.engagementPanels[i];
+          const panelId = panel.engagementPanelSectionListRenderer?.panelIdentifier;
+          console.log(`[Comments] Panel ${i}: ${panelId}`);
+        }
+      }
 
       // Try to find ANY continuation token anywhere in the data
-      const tokenSearch = JSON.stringify(ytInitialData).match(/"token":"([^"]+continuation[^"]+)"/);
-      if (tokenSearch && tokenSearch[1]) {
-        continuationToken = tokenSearch[1];
-        console.log('[Comments] Found token via text search');
+      const fullStr = JSON.stringify(ytInitialData);
+      const tokenMatches = fullStr.match(/"token":"([^"]*continuation[^"]*?)"/g);
+      if (tokenMatches) {
+        console.log('[Comments] Found', tokenMatches.length, 'continuation tokens in data');
+        const firstToken = fullStr.match(/"token":"([^"]*continuation[^"]*?)"/);
+        if (firstToken && firstToken[1]) {
+          continuationToken = firstToken[1];
+          console.log('[Comments] Using first found token via text search');
+        }
       }
     }
 
