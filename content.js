@@ -542,6 +542,35 @@ function hasMultipleSentences(text) {
   return sentencesWithSpace > 0 && totalPeriods > 1;
 }
 
+function extractCommentsFromFrameworkUpdates(ytInitialData) {
+  try {
+    const comments = [];
+    const mutations = ytInitialData.frameworkUpdates?.entityBatchUpdate?.mutations || [];
+
+    console.log('[Comments] Found', mutations.length, 'mutations in frameworkUpdates');
+
+    for (const mutation of mutations) {
+      const payload = mutation.payload?.commentEntityPayload;
+      if (!payload) continue;
+
+      const author = payload.properties?.authorButtonA11y || 'Unknown';
+      const text = payload.properties?.content?.content || '';
+
+      console.log('[Comments] Found comment from', author, ':', text.substring(0, 50));
+
+      if (text && hasMultipleSentences(text)) {
+        comments.push({ author, text, replies: [] });
+      }
+    }
+
+    console.log('[Comments] Extracted', comments.length, 'comments from frameworkUpdates');
+    return comments.length > 0 ? comments : null;
+  } catch (e) {
+    console.error('[Comments] Error extracting from frameworkUpdates:', e);
+    return null;
+  }
+}
+
 async function fetchCommentsViaAPI(videoId, apiKey) {
   try {
     console.log('[Comments] Starting comment fetch for video:', videoId);
@@ -1142,8 +1171,70 @@ async function transformWatchPage() {
     apiKey = apiKeyMatch[1];
   }
 
-  // Fetch comments via YouTube API (more reliable than DOM extraction)
-  const comments = apiKey && videoId ? await fetchCommentsViaAPI(videoId, apiKey) : [];
+  // Try to extract comments from ytInitialData first (they're often pre-loaded in frameworkUpdates)
+  let comments = [];
+  try {
+    const scripts = document.querySelectorAll('script');
+    for (const script of scripts) {
+      const text = script.textContent;
+      if (text.includes('var ytInitialData = ')) {
+        const start = text.indexOf('var ytInitialData = {');
+        if (start === -1) continue;
+        const jsonStart = text.indexOf('{', start);
+
+        let braceCount = 0;
+        let jsonEnd = jsonStart;
+        let inString = false;
+        let escapeNext = false;
+
+        for (let i = jsonStart; i < text.length; i++) {
+          const char = text[i];
+          if (escapeNext) {
+            escapeNext = false;
+            continue;
+          }
+          if (char === '\\') {
+            escapeNext = true;
+            continue;
+          }
+          if (char === '"' && !escapeNext) {
+            inString = !inString;
+            continue;
+          }
+          if (!inString) {
+            if (char === '{') braceCount++;
+            else if (char === '}') {
+              braceCount--;
+              if (braceCount === 0) {
+                jsonEnd = i;
+                break;
+              }
+            }
+          }
+        }
+
+        const jsonString = text.substring(jsonStart, jsonEnd + 1);
+        const ytInitialData = JSON.parse(jsonString);
+        const frameComments = extractCommentsFromFrameworkUpdates(ytInitialData);
+        if (frameComments) {
+          comments = frameComments;
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[Comments] Error extracting from frameworkUpdates:', e);
+  }
+
+  // If no comments found via frameworkUpdates, try API (fallback)
+  if (comments.length === 0 && apiKey && videoId) {
+    console.log('[Comments] No comments in frameworkUpdates, trying API...');
+    const apiComments = await fetchCommentsViaAPI(videoId, apiKey);
+    if (apiComments) {
+      comments = apiComments;
+    }
+  }
+
   console.log('Basic data extracted: title =', title, ', description length =', description?.length, ', comments =', comments?.length);
 
   // Get video metadata from ytInitialPlayerResponse script tag
