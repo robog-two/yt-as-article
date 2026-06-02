@@ -1288,8 +1288,14 @@ function extractSubscriptionsVideos(ytInitialData) {
     const itemTypes = contents.slice(0, 10).map(item => Object.keys(item)[0]);
     console.log('[Subscriptions] First 10 item types:', itemTypes);
 
+    let loggedContentKeys = false;
     for (const item of contents) {
       // richItemRenderer with richVideoRenderer
+      if (item.richItemRenderer && !loggedContentKeys) {
+        console.log('[Subscriptions] richItemRenderer.content keys:', Object.keys(item.richItemRenderer.content || {}));
+        loggedContentKeys = true;
+      }
+
       const rv = item.richItemRenderer?.content?.richVideoRenderer;
       if (rv && rv.videoId) {
         const title = rv.title?.runs?.map(r => r.text).join('') || '';
