@@ -803,6 +803,7 @@ async function transformWatchPage() {
 
   // Get video metadata from ytInitialPlayerResponse script tag
   let videoMetadata = {
+    title: null,
     author: 'Unknown',
     viewCount: null,
     publishDate: null,
@@ -849,6 +850,7 @@ async function transformWatchPage() {
 
         const jsonString = text.substring(jsonStart, jsonEnd + 1);
         const playerResponse = JSON.parse(jsonString);
+        videoMetadata.title = playerResponse?.videoDetails?.title;
         videoMetadata.author = playerResponse?.videoDetails?.author || 'Unknown';
         videoMetadata.viewCount = playerResponse?.videoDetails?.viewCount;
         videoMetadata.publishDate =
@@ -858,6 +860,11 @@ async function transformWatchPage() {
     }
   } catch (e) {
     console.error('Error extracting video metadata:', e);
+  }
+
+  // Use metadata title if available (it's cleaner than document.title which includes notification counts)
+  if (videoMetadata.title) {
+    title = videoMetadata.title;
   }
 
   // Extract chapters from description
