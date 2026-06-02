@@ -542,41 +542,154 @@ function hasMultipleSentences(text) {
   return sentencesWithSpace > 0 && totalPeriods > 1;
 }
 
-async function scrollToLoadComments(maxWaitMs = 5000) {
-  const startTime = Date.now();
-  let lastCount = 0;
-  let stableCount = 0;
+async function fetchCommentsViaAPI(videoId, apiKey) {
+  try {
+    // Extract ytInitialData to get comment continuation token
+    const scripts = document.querySelectorAll('script');
+    let ytInitialData = null;
 
-  while (Date.now() - startTime < maxWaitMs) {
-    // Find comment section
-    const commentSection = document.querySelector('ytd-comments');
-    if (commentSection) {
-      // Scroll comments into view to trigger lazy loading
-      commentSection.scrollIntoView({ behavior: 'smooth' });
-      await new Promise(resolve => setTimeout(resolve, 500));
+    for (const script of scripts) {
+      const text = script.textContent;
+      if (text.includes('var ytInitialData = ')) {
+        const start = text.indexOf('var ytInitialData = {');
+        if (start === -1) continue;
+        const jsonStart = text.indexOf('{', start);
 
-      // Count current comments
-      const currentCount = document.querySelectorAll('ytd-comment-thread-renderer').length;
+        let braceCount = 0;
+        let jsonEnd = jsonStart;
+        let inString = false;
+        let escapeNext = false;
 
-      if (currentCount === lastCount) {
-        stableCount++;
-        if (stableCount >= 2) {
-          console.log(`Comments stabilized at ${currentCount} items`);
-          return currentCount;
+        for (let i = jsonStart; i < text.length; i++) {
+          const char = text[i];
+          if (escapeNext) {
+            escapeNext = false;
+            continue;
+          }
+          if (char === '\\') {
+            escapeNext = true;
+            continue;
+          }
+          if (char === '"' && !escapeNext) {
+            inString = !inString;
+            continue;
+          }
+          if (!inString) {
+            if (char === '{') braceCount++;
+            else if (char === '}') {
+              braceCount--;
+              if (braceCount === 0) {
+                jsonEnd = i;
+                break;
+              }
+            }
+          }
         }
-      } else {
-        stableCount = 0;
-        lastCount = currentCount;
-        console.log(`Loaded ${currentCount} comments, checking for more...`);
+
+        const jsonString = text.substring(jsonStart, jsonEnd + 1);
+        ytInitialData = JSON.parse(jsonString);
+        break;
       }
     }
 
-    await new Promise(resolve => setTimeout(resolve, 300));
-  }
+    if (!ytInitialData) {
+      console.log('Could not find ytInitialData for comments');
+      return [];
+    }
 
-  const finalCount = document.querySelectorAll('ytd-comment-thread-renderer').length;
-  console.log(`Comment loading timeout, found ${finalCount} comments`);
-  return finalCount;
+    // Find continuation token in secondaryContents or primary results
+    let continuationToken = null;
+
+    // Try to find in secondaryContents (where comments usually are)
+    if (ytInitialData.secondaryContents?.secondaryResults?.results) {
+      const results = ytInitialData.secondaryContents.secondaryResults.results;
+      for (const item of results) {
+        if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
+          continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+          break;
+        }
+      }
+    }
+
+    // Fallback: try twoColumnWatchNextResults
+    if (!continuationToken && ytInitialData.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults?.results) {
+      const results = ytInitialData.contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results;
+      for (const item of results) {
+        if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
+          continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+          break;
+        }
+      }
+    }
+
+    if (!continuationToken) {
+      console.log('Could not find continuation token for comments');
+      return [];
+    }
+
+    console.log('Found continuation token, fetching comments...');
+
+    // Fetch comments using the YouTube API
+    const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: 'WEB',
+            clientVersion: '2.0'
+          }
+        },
+        continuation: continuationToken
+      })
+    });
+
+    if (!response.ok) {
+      console.error('Failed to fetch comments:', response.status);
+      return [];
+    }
+
+    const data = await response.json();
+    const comments = [];
+
+    // Extract comments from response
+    const onResponseReceivedEndpoints = data.onResponseReceivedEndpoints || [];
+    for (const endpoint of onResponseReceivedEndpoints) {
+      if (endpoint.appendContinuationItemsAction?.continuationItems) {
+        for (const item of endpoint.appendContinuationItemsAction.continuationItems) {
+          // Handle comment thread renderers
+          if (item.commentThreadRenderer) {
+            const threadComment = item.commentThreadRenderer.comment?.commentRenderer;
+            if (threadComment) {
+              const author = threadComment.authorName?.simpleText || 'Unknown';
+              const contentRuns = threadComment.contentText?.runs || [];
+              const text = contentRuns.map(r => r.text).join('');
+
+              if (text && hasMultipleSentences(text)) {
+                comments.push({ author, text, replies: [] });
+              }
+            }
+          }
+          // Handle regular comment renderers
+          else if (item.commentRenderer) {
+            const author = item.commentRenderer.authorName?.simpleText || 'Unknown';
+            const contentRuns = item.commentRenderer.contentText?.runs || [];
+            const text = contentRuns.map(r => r.text).join('');
+
+            if (text && hasMultipleSentences(text)) {
+              comments.push({ author, text, replies: [] });
+            }
+          }
+        }
+      }
+    }
+
+    console.log(`Fetched ${comments.length} comments via API`);
+    return comments;
+  } catch (e) {
+    console.error('Error fetching comments via API:', e);
+    return [];
+  }
 }
 
 function extractComments() {
@@ -909,10 +1022,17 @@ async function transformWatchPage() {
   // Prepare data while YouTube UI is still visible
   let title = getVideoTitle();
   const description = getVideoDescription();
+  const videoId = getVideoId();
 
-  // Load comments by scrolling them into view (YouTube lazy-loads them)
-  await scrollToLoadComments(3000);
-  const comments = extractComments();
+  // Get API key for fetching comments
+  let apiKey = null;
+  const apiKeyMatch = document.documentElement.innerHTML.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
+  if (apiKeyMatch) {
+    apiKey = apiKeyMatch[1];
+  }
+
+  // Fetch comments via YouTube API (more reliable than DOM extraction)
+  const comments = apiKey && videoId ? await fetchCommentsViaAPI(videoId, apiKey) : [];
   console.log('Basic data extracted: title =', title, ', description length =', description?.length, ', comments =', comments?.length);
 
   // Get video metadata from ytInitialPlayerResponse script tag
