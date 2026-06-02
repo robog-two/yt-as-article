@@ -1270,9 +1270,19 @@ function extractSubscriptionsVideos(ytInitialData) {
   if (!ytInitialData) return videos;
 
   try {
+    console.log('[Subscriptions] ytInitialData top-level keys:', Object.keys(ytInitialData).slice(0, 20));
     const tabs = ytInitialData?.contents?.twoColumnBrowseResultsRenderer?.tabs;
+    console.log('[Subscriptions] tabs found:', tabs?.length);
     const tab = tabs?.find(t => t.tabRenderer?.selected) || tabs?.[0];
+    console.log('[Subscriptions] tab keys:', tab ? Object.keys(tab)[0] : 'none');
     const contents = tab?.tabRenderer?.content?.richGridRenderer?.contents || [];
+    console.log('[Subscriptions] richGridRenderer contents length:', contents.length);
+
+    if (contents.length === 0) {
+      console.log('[Subscriptions] Trying sectionListRenderer path...');
+      const contentsAlt = tab?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+      console.log('[Subscriptions] sectionListRenderer contents length:', contentsAlt.length);
+    }
 
     for (const item of contents) {
       // richItemRenderer with richVideoRenderer
