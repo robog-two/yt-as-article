@@ -1120,6 +1120,10 @@ function createPubHeader(publishDate) {
   const name = document.createElement('span');
   name.className = 'yta-pub-name';
   name.textContent = 'YT AS ARTICLE';
+  name.style.cursor = 'pointer';
+  name.addEventListener('click', () => {
+    window.location.href = '/feed/subscriptions';
+  });
   header.appendChild(name);
 
   const searchBtn = document.createElement('button');
