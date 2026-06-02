@@ -664,16 +664,19 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
             const panelContent = panel.engagementPanelSectionListRenderer?.content;
             console.log('[Comments] Panel content keys:', panelContent ? Object.keys(panelContent) : 'none');
 
-            // Try to find continuation token in the panel
-            if (panelContent?.structuredDescriptionContentRenderer?.items) {
-              const items = panelContent.structuredDescriptionContentRenderer.items;
-              console.log('[Comments] Found', items.length, 'items in panel content');
+            // The comments are in sectionListRenderer
+            if (panelContent?.sectionListRenderer?.contents) {
+              const contents = panelContent.sectionListRenderer.contents;
+              console.log('[Comments] Found', contents.length, 'items in sectionListRenderer');
 
-              for (let j = 0; j < items.length; j++) {
-                const item = items[j];
+              for (let j = 0; j < contents.length; j++) {
+                const item = contents[j];
+                console.log(`[Comments] Item ${j} keys:`, Object.keys(item)[0]);
+
+                // Look for continuation item
                 if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
                   continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
-                  console.log('[Comments] Found token in panel item', j);
+                  console.log('[Comments] Found token in continuation item');
                   break;
                 }
               }
