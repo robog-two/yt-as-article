@@ -571,9 +571,10 @@ function extractCommentsFromFrameworkUpdates(ytInitialData) {
   }
 }
 
-async function fetchCommentsViaAPI(videoId, apiKey) {
+async function fetchCommentsViaAPI(videoId, innertube_api_key) {
   try {
-    console.log('[Comments] Starting comment fetch for video:', videoId);
+    console.log('[Comments] Starting Innertube API comment fetch for video:', videoId);
+    console.log('[Comments] Using INNERTUBE_API_KEY:', innertube_api_key ? 'yes' : 'no');
 
     // Extract ytInitialData to get comment continuation token
     const scripts = document.querySelectorAll('script');
@@ -750,15 +751,15 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
     }
 
     console.log('[Comments] Found continuation token:', continuationToken.substring(0, 50) + '...');
-    console.log('[Comments] API Key available:', !!apiKey);
-    console.log('[Comments] Making API call to /youtubei/v1/next');
+    console.log('[Comments] API Key available:', !!innertube_api_key);
+    console.log('[Comments] Making Innertube API call to /youtubei/v1/next');
 
-    // Fetch comments using the YouTube API
+    // Fetch comments using the YouTube Innertube API (same as transcript)
     const requestBody = {
       context: {
         client: {
           clientName: 'WEB',
-          clientVersion: '2.0'
+          clientVersion: '2.20240101.08.00'
         }
       },
       continuation: continuationToken
@@ -766,7 +767,7 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
 
     console.log('[Comments] Request body keys:', Object.keys(requestBody));
 
-    const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${apiKey}`, {
+    const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${innertube_api_key}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody)
@@ -775,7 +776,8 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
     console.log('[Comments] API response status:', response.status);
 
     if (!response.ok) {
-      console.error('[Comments] Failed to fetch comments, status:', response.status);
+      const errorText = await response.text();
+      console.error('[Comments] Failed to fetch comments, status:', response.status, 'response:', errorText.substring(0, 200));
       return [];
     }
 
@@ -1164,11 +1166,12 @@ async function transformWatchPage() {
   const description = getVideoDescription();
   const videoId = getVideoId();
 
-  // Get API key for fetching comments
-  let apiKey = null;
+  // Get INNERTUBE_API_KEY for fetching comments (same one used for transcript)
+  let innertube_api_key = null;
   const apiKeyMatch = document.documentElement.innerHTML.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
   if (apiKeyMatch) {
-    apiKey = apiKeyMatch[1];
+    innertube_api_key = apiKeyMatch[1];
+    console.log('[Comments] Found INNERTUBE_API_KEY for comments fetch');
   }
 
   // Try to extract comments from ytInitialData first (they're often pre-loaded in frameworkUpdates)
@@ -1218,6 +1221,7 @@ async function transformWatchPage() {
         const frameComments = extractCommentsFromFrameworkUpdates(ytInitialData);
         if (frameComments) {
           comments = frameComments;
+          console.log('[Comments] Loaded comments from frameworkUpdates');
           break;
         }
       }
@@ -1226,11 +1230,11 @@ async function transformWatchPage() {
     console.error('[Comments] Error extracting from frameworkUpdates:', e);
   }
 
-  // If no comments found via frameworkUpdates, try API (fallback)
-  if (comments.length === 0 && apiKey && videoId) {
-    console.log('[Comments] No comments in frameworkUpdates, trying API...');
-    const apiComments = await fetchCommentsViaAPI(videoId, apiKey);
-    if (apiComments) {
+  // If no comments found via frameworkUpdates, try Innertube API (fallback)
+  if (comments.length === 0 && innertube_api_key && videoId) {
+    console.log('[Comments] No comments in frameworkUpdates, trying Innertube API...');
+    const apiComments = await fetchCommentsViaAPI(videoId, innertube_api_key);
+    if (apiComments && apiComments.length > 0) {
       comments = apiComments;
     }
   }
