@@ -542,6 +542,43 @@ function hasMultipleSentences(text) {
   return sentencesWithSpace > 0 && totalPeriods > 1;
 }
 
+async function scrollToLoadComments(maxWaitMs = 5000) {
+  const startTime = Date.now();
+  let lastCount = 0;
+  let stableCount = 0;
+
+  while (Date.now() - startTime < maxWaitMs) {
+    // Find comment section
+    const commentSection = document.querySelector('ytd-comments');
+    if (commentSection) {
+      // Scroll comments into view to trigger lazy loading
+      commentSection.scrollIntoView({ behavior: 'smooth' });
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // Count current comments
+      const currentCount = document.querySelectorAll('ytd-comment-thread-renderer').length;
+
+      if (currentCount === lastCount) {
+        stableCount++;
+        if (stableCount >= 2) {
+          console.log(`Comments stabilized at ${currentCount} items`);
+          return currentCount;
+        }
+      } else {
+        stableCount = 0;
+        lastCount = currentCount;
+        console.log(`Loaded ${currentCount} comments, checking for more...`);
+      }
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+
+  const finalCount = document.querySelectorAll('ytd-comment-thread-renderer').length;
+  console.log(`Comment loading timeout, found ${finalCount} comments`);
+  return finalCount;
+}
+
 function extractComments() {
   const comments = [];
 
@@ -872,6 +909,9 @@ async function transformWatchPage() {
   // Prepare data while YouTube UI is still visible
   let title = getVideoTitle();
   const description = getVideoDescription();
+
+  // Load comments by scrolling them into view (YouTube lazy-loads them)
+  await scrollToLoadComments(3000);
   const comments = extractComments();
   console.log('Basic data extracted: title =', title, ', description length =', description?.length, ', comments =', comments?.length);
 
