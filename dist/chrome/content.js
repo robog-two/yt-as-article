@@ -1306,7 +1306,11 @@ function extractSubscriptionsVideos(ytInitialData) {
         const lmvm = lvm.metadata?.lockupMetadataViewModel;
         if (lmvm) {
           console.log('[Subscriptions] lockupMetadataViewModel.title:', lmvm.title);
-          console.log('[Subscriptions] lockupMetadataViewModel.subtitle keys:', Object.keys(lmvm.subtitle || {}));
+          const cmvm = lmvm.metadata?.contentMetadataViewModel;
+          console.log('[Subscriptions] contentMetadataViewModel keys:', Object.keys(cmvm || {}));
+          if (cmvm) {
+            console.log('[Subscriptions] contentMetadataViewModel.metadataRows:', cmvm.metadataRows?.map(r => Object.keys(r)[0]));
+          }
         }
         loggedLockupKeys = true;
       }
