@@ -782,6 +782,24 @@ function createOverlay(publishDate) {
   return wrapper;
 }
 
+async function waitForPageData(maxWaitMs = 10000) {
+  const startTime = Date.now();
+
+  while (Date.now() - startTime < maxWaitMs) {
+    const scripts = document.querySelectorAll('script');
+    for (const script of scripts) {
+      if (script.textContent.includes('var ytInitialPlayerResponse = ')) {
+        console.log('Found ytInitialPlayerResponse, page data is ready');
+        return true;
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+
+  console.warn('Timeout waiting for page data, proceeding anyway');
+  return false;
+}
+
 async function transformWatchPage() {
   if (transforming) {
     console.log('transformWatchPage already running, skipping');
@@ -791,9 +809,7 @@ async function transformWatchPage() {
 
   try {
     console.log('=== transformWatchPage started ===');
-    console.log('Waiting 5 seconds for all page data to load...');
-    await new Promise(resolve => setTimeout(resolve, 5000));
-    console.log('5 seconds elapsed, extracting data now');
+    await waitForPageData(10000);
 
   // Prepare data while YouTube UI is still visible
   let title = getVideoTitle();
