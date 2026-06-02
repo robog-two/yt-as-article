@@ -751,7 +751,7 @@ function createArticleElement(data) {
   return article;
 }
 
-function createPubHeader() {
+function createPubHeader(publishDate) {
   const header = document.createElement('div');
   header.id = 'yta-pub-header';
 
@@ -762,22 +762,22 @@ function createPubHeader() {
 
   const date = document.createElement('span');
   date.className = 'yta-pub-date';
-  const today = new Date().toLocaleDateString('en-US', {
+  const displayDate = publishDate ? formatDate(publishDate) : new Date().toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
-  date.textContent = '●  ' + today;
+  date.textContent = '●  ' + displayDate;
   header.appendChild(date);
 
   return header;
 }
 
-function createOverlay() {
+function createOverlay(publishDate) {
   const wrapper = document.createElement('div');
   wrapper.id = 'yta-wrapper';
 
-  wrapper.appendChild(createPubHeader());
+  wrapper.appendChild(createPubHeader(publishDate));
 
   return wrapper;
 }
@@ -910,7 +910,7 @@ async function transformWatchPage() {
   });
 
   // Create overlay
-  const overlay = createOverlay();
+  const overlay = createOverlay(videoMetadata.publishDate);
   overlay.appendChild(article);
 
     // Insert overlay as direct body child
