@@ -1100,6 +1100,23 @@ function createPubHeader(publishDate) {
   name.textContent = 'YT AS ARTICLE';
   header.appendChild(name);
 
+  const searchBtn = document.createElement('button');
+  searchBtn.className = 'yta-search-btn';
+  searchBtn.innerHTML = '🔍';
+  searchBtn.title = 'Search YouTube';
+  searchBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    const modal = document.getElementById('yta-search-modal');
+    if (modal) {
+      modal.style.display = modal.style.display === 'none' ? 'flex' : 'none';
+      const input = modal.querySelector('input');
+      if (input && modal.style.display !== 'none') {
+        input.focus();
+      }
+    }
+  });
+  header.appendChild(searchBtn);
+
   const date = document.createElement('span');
   date.className = 'yta-pub-date';
   const displayDate = publishDate ? formatDate(publishDate) : new Date().toLocaleDateString('en-US', {
@@ -1113,11 +1130,60 @@ function createPubHeader(publishDate) {
   return header;
 }
 
+function createSearchModal() {
+  const modal = document.createElement('div');
+  modal.id = 'yta-search-modal';
+  modal.className = 'yta-search-modal';
+
+  const container = document.createElement('div');
+  container.className = 'yta-search-container';
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'Search YouTube...';
+  input.className = 'yta-search-input';
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const query = input.value.trim();
+      if (query) {
+        window.location.href = `/results?search_query=${encodeURIComponent(query)}`;
+      }
+    }
+    if (e.key === 'Escape') {
+      modal.style.display = 'none';
+    }
+  });
+  container.appendChild(input);
+
+  const submitBtn = document.createElement('button');
+  submitBtn.className = 'yta-search-submit';
+  submitBtn.textContent = 'Search';
+  submitBtn.addEventListener('click', () => {
+    const query = input.value.trim();
+    if (query) {
+      window.location.href = `/results?search_query=${encodeURIComponent(query)}`;
+    }
+  });
+  container.appendChild(submitBtn);
+
+  modal.appendChild(container);
+
+  // Close modal when clicking outside
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      modal.style.display = 'none';
+    }
+  });
+
+  return modal;
+}
+
 function createOverlay(publishDate) {
   const wrapper = document.createElement('div');
   wrapper.id = 'yta-wrapper';
 
   wrapper.appendChild(createPubHeader(publishDate));
+  wrapper.appendChild(createSearchModal());
 
   return wrapper;
 }
