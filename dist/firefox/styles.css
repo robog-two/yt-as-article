@@ -321,3 +321,134 @@ html.yta-active a:visited,
     padding-left: 0.75em;
   }
 }
+
+/* Listing page (search / subscriptions) */
+#yta-listing {
+  max-width: var(--yta-max-width);
+  margin: 0 auto 4rem auto;
+  padding: 0 1.5rem;
+}
+
+.yta-listing-header {
+  margin-bottom: 3rem;
+  border-bottom: 2px solid var(--yta-accent);
+  padding-bottom: 2rem;
+}
+
+.yta-listing-header h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin: 1.5rem 0 0 0;
+  padding: 0;
+  border: none;
+  color: var(--yta-text);
+  font-family: var(--yta-font);
+  line-height: 1.2;
+}
+
+.yta-video-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: video-counter;
+}
+
+.yta-video-item {
+  counter-increment: video-counter;
+  display: flex;
+  gap: 1.5rem;
+  padding: 2rem 0;
+  border-bottom: 1px solid rgba(139, 69, 19, 0.3);
+}
+
+.yta-video-item:last-child {
+  border-bottom: none;
+}
+
+.yta-video-number::before {
+  content: counter(video-counter);
+  display: block;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--yta-accent);
+  opacity: 0.4;
+  font-variant-numeric: oldstyle-nums;
+  min-width: 2rem;
+  text-align: right;
+}
+
+.yta-video-body {
+  flex: 1;
+}
+
+.yta-video-title {
+  margin: 0 0 0.5rem 0;
+  font-size: 1.3rem;
+  line-height: 1.3;
+  font-family: var(--yta-font);
+  font-weight: 700;
+}
+
+.yta-video-title a {
+  color: var(--yta-text);
+  text-decoration: none;
+}
+
+.yta-video-title a:hover {
+  text-decoration: underline;
+  color: var(--yta-accent);
+}
+
+.yta-video-byline {
+  font-size: 13px;
+  color: var(--yta-accent);
+  margin: 0.4rem 0 0.75rem 0;
+  font-weight: 500;
+}
+
+.yta-video-excerpt {
+  font-style: italic;
+  font-size: 15px;
+  margin: 0;
+  line-height: 1.6;
+  color: var(--yta-text);
+}
+
+/* Responsive adjustments for listing */
+@media (max-width: 800px) {
+  #yta-listing {
+    padding: 0 1.5rem;
+  }
+
+  .yta-listing-header h1 {
+    font-size: 2rem;
+  }
+}
+
+@media (max-width: 600px) {
+  #yta-listing {
+    padding: 0 1rem;
+  }
+
+  .yta-listing-header h1 {
+    font-size: 1.75rem;
+  }
+
+  .yta-video-item {
+    flex-direction: column;
+    gap: 0;
+    padding: 1.5rem 0;
+  }
+
+  .yta-video-number::before {
+    display: none;
+  }
+
+  .yta-video-title {
+    font-size: 1.15rem;
+  }
+
+  .yta-video-byline {
+    font-size: 12px;
+  }
+}

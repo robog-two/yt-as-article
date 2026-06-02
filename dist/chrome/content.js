@@ -1140,6 +1140,22 @@ async function waitForPageData(maxWaitMs = 10000) {
   return false;
 }
 
+async function waitForYtInitialData(maxWaitMs = 8000) {
+  const startTime = Date.now();
+  while (Date.now() - startTime < maxWaitMs) {
+    const scripts = document.querySelectorAll('script');
+    for (const script of scripts) {
+      if (script.textContent.includes('var ytInitialData = ')) {
+        console.log('Found ytInitialData, page data is ready');
+        return true;
+      }
+    }
+    await new Promise(r => setTimeout(r, 100));
+  }
+  console.warn('Timeout waiting for ytInitialData, proceeding anyway');
+  return false;
+}
+
 function setCustomFavicon() {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
     <rect width="64" height="64" fill="white"/>
@@ -1155,6 +1171,353 @@ function setCustomFavicon() {
   }
   link.href = dataUrl;
   console.log('Custom favicon set');
+}
+
+function extractSearchVideos(ytInitialData) {
+  const videos = [];
+  if (!ytInitialData) return videos;
+
+  try {
+    const primaryContents = ytInitialData?.contents?.twoColumnSearchResultsRenderer?.primaryContents;
+
+    // Standard path: sectionListRenderer
+    const sections = primaryContents?.sectionListRenderer?.contents || [];
+    for (const section of sections) {
+      for (const item of (section.itemSectionRenderer?.contents || [])) {
+        if (item.videoRenderer) {
+          const v = item.videoRenderer;
+          const title = v.title?.runs?.map(r => r.text).join('') || '';
+          const channel = v.ownerText?.runs?.[0]?.text || '';
+          const excerpt = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map(r => r.text).join('') || '';
+          const truncated = excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt;
+
+          if (title && v.videoId) {
+            videos.push({
+              videoId: v.videoId,
+              title: title,
+              channel: channel,
+              excerpt: truncated,
+              viewCount: v.viewCountText?.simpleText || '',
+              publishedTime: v.publishedTimeText?.simpleText || '',
+            });
+          }
+          if (videos.length >= 10) break;
+        }
+
+        // Check shelf items
+        if (item.shelfRenderer && videos.length < 10) {
+          for (const si of (item.shelfRenderer?.content?.verticalListRenderer?.items || [])) {
+            if (si.videoRenderer) {
+              const v = si.videoRenderer;
+              const title = v.title?.runs?.map(r => r.text).join('') || '';
+              const channel = v.ownerText?.runs?.[0]?.text || '';
+              const excerpt = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map(r => r.text).join('') || '';
+              const truncated = excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt;
+
+              if (title && v.videoId) {
+                videos.push({
+                  videoId: v.videoId,
+                  title: title,
+                  channel: channel,
+                  excerpt: truncated,
+                  viewCount: v.viewCountText?.simpleText || '',
+                  publishedTime: v.publishedTimeText?.simpleText || '',
+                });
+              }
+              if (videos.length >= 10) break;
+            }
+          }
+        }
+        if (videos.length >= 10) break;
+      }
+      if (videos.length >= 10) break;
+    }
+
+    // Fallback: richGridRenderer
+    if (videos.length === 0) {
+      for (const item of (primaryContents?.richGridRenderer?.contents || [])) {
+        const v = item.richItemRenderer?.content?.videoRenderer;
+        if (v) {
+          const title = v.title?.runs?.map(r => r.text).join('') || '';
+          const channel = v.ownerText?.runs?.[0]?.text || '';
+          const excerpt = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map(r => r.text).join('') || '';
+          const truncated = excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt;
+
+          if (title && v.videoId) {
+            videos.push({
+              videoId: v.videoId,
+              title: title,
+              channel: channel,
+              excerpt: truncated,
+              viewCount: v.viewCountText?.simpleText || '',
+              publishedTime: v.publishedTimeText?.simpleText || '',
+            });
+          }
+          if (videos.length >= 10) break;
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[Search] Error extracting videos:', e);
+  }
+
+  console.log('[Search] Extracted', videos.length, 'videos');
+  return videos;
+}
+
+function extractSubscriptionsVideos(ytInitialData) {
+  const videos = [];
+  if (!ytInitialData) return videos;
+
+  try {
+    const tabs = ytInitialData?.contents?.twoColumnBrowseResultsRenderer?.tabs;
+    const tab = tabs?.find(t => t.tabRenderer?.selected) || tabs?.[0];
+    const contents = tab?.tabRenderer?.content?.richGridRenderer?.contents || [];
+
+    for (const item of contents) {
+      // richItemRenderer with richVideoRenderer
+      const rv = item.richItemRenderer?.content?.richVideoRenderer;
+      if (rv && rv.videoId) {
+        const title = rv.title?.runs?.map(r => r.text).join('') || '';
+        const channel = rv.shortBylineText?.runs?.[0]?.text || '';
+
+        if (title) {
+          videos.push({
+            videoId: rv.videoId,
+            title: title,
+            channel: channel,
+            excerpt: '',
+            viewCount: rv.viewCountText?.simpleText || '',
+            publishedTime: rv.publishedTimeText?.simpleText || '',
+          });
+        }
+        if (videos.length >= 10) break;
+      }
+
+      // richSectionRenderer with date groups
+      if (item.richSectionRenderer && videos.length < 10) {
+        const shelf = item.richSectionRenderer?.content?.richShelfRenderer;
+        for (const si of (shelf?.contents || [])) {
+          const rv = si.richItemRenderer?.content?.richVideoRenderer;
+          if (rv && rv.videoId) {
+            const title = rv.title?.runs?.map(r => r.text).join('') || '';
+            const channel = rv.shortBylineText?.runs?.[0]?.text || '';
+
+            if (title) {
+              videos.push({
+                videoId: rv.videoId,
+                title: title,
+                channel: channel,
+                excerpt: '',
+                viewCount: rv.viewCountText?.simpleText || '',
+                publishedTime: rv.publishedTimeText?.simpleText || '',
+              });
+            }
+            if (videos.length >= 10) break;
+          }
+        }
+      }
+      if (videos.length >= 10) break;
+    }
+
+    // Fallback: old gridVideoRenderer layout
+    if (videos.length === 0) {
+      const oldContents = tab?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+      for (const section of oldContents) {
+        for (const shelf of (section.itemSectionRenderer?.contents || [])) {
+          const items = shelf.shelfRenderer?.content?.horizontalListRenderer?.items
+            || shelf.shelfRenderer?.content?.expandedShelfContentsRenderer?.items
+            || [];
+          for (const si of items) {
+            if (si.gridVideoRenderer && si.gridVideoRenderer.videoId) {
+              const gv = si.gridVideoRenderer;
+              const title = gv.title?.runs?.map(r => r.text).join('') || gv.title?.simpleText || '';
+              const channel = gv.shortBylineText?.runs?.[0]?.text || '';
+
+              if (title) {
+                videos.push({
+                  videoId: gv.videoId,
+                  title: title,
+                  channel: channel,
+                  excerpt: '',
+                  viewCount: gv.viewCountText?.simpleText || gv.shortViewCountText?.simpleText || '',
+                  publishedTime: gv.publishedTimeText?.simpleText || '',
+                });
+              }
+              if (videos.length >= 10) break;
+            }
+          }
+          if (videos.length >= 10) break;
+        }
+        if (videos.length >= 10) break;
+      }
+    }
+  } catch (e) {
+    console.error('[Subscriptions] Error extracting videos:', e);
+  }
+
+  console.log('[Subscriptions] Extracted', videos.length, 'videos');
+  return videos;
+}
+
+function createListingElement(videos, label, heading) {
+  const listing = document.createElement('div');
+  listing.id = 'yta-listing';
+
+  const headerDiv = document.createElement('div');
+  headerDiv.className = 'yta-listing-header';
+
+  const category = document.createElement('div');
+  category.className = 'yta-category';
+  category.textContent = label;
+  headerDiv.appendChild(category);
+
+  const h1 = document.createElement('h1');
+  h1.textContent = heading;
+  headerDiv.appendChild(h1);
+
+  const ornament = document.createElement('div');
+  ornament.className = 'yta-ornament';
+  ornament.textContent = '◆';
+  headerDiv.appendChild(ornament);
+
+  listing.appendChild(headerDiv);
+
+  const ol = document.createElement('ol');
+  ol.className = 'yta-video-list';
+
+  for (const video of videos) {
+    const li = document.createElement('li');
+    li.className = 'yta-video-item';
+
+    const numDiv = document.createElement('div');
+    numDiv.className = 'yta-video-number';
+    li.appendChild(numDiv);
+
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'yta-video-body';
+
+    const h2 = document.createElement('h2');
+    h2.className = 'yta-video-title';
+    const a = document.createElement('a');
+    a.href = `/watch?v=${video.videoId}`;
+    a.textContent = video.title;
+    h2.appendChild(a);
+    bodyDiv.appendChild(h2);
+
+    const byline = document.createElement('p');
+    byline.className = 'yta-video-byline';
+    const bylineParts = [];
+    if (video.channel) bylineParts.push(`By ${video.channel}`);
+    if (video.viewCount) bylineParts.push(video.viewCount);
+    if (video.publishedTime) bylineParts.push(video.publishedTime);
+    byline.textContent = bylineParts.join(' · ');
+    bodyDiv.appendChild(byline);
+
+    if (video.excerpt) {
+      const excerpt = document.createElement('p');
+      excerpt.className = 'yta-video-excerpt';
+      excerpt.textContent = video.excerpt;
+      bodyDiv.appendChild(excerpt);
+    }
+
+    li.appendChild(bodyDiv);
+    ol.appendChild(li);
+  }
+
+  listing.appendChild(ol);
+  return listing;
+}
+
+async function transformSearchPage() {
+  if (transforming) {
+    console.log('transformSearchPage already running, skipping');
+    return;
+  }
+  transforming = true;
+
+  try {
+    console.log('=== transformSearchPage started ===');
+    await waitForYtInitialData(8000);
+
+    const data = extractYtInitialData();
+    if (!data) {
+      console.error('Could not extract ytInitialData');
+      transforming = false;
+      return;
+    }
+
+    const videos = extractSearchVideos(data);
+    const searchQuery = new URLSearchParams(window.location.search).get('search_query') || 'Search Results';
+
+    const ytdApp = document.querySelector('ytd-app');
+    if (ytdApp) {
+      ytdApp.style.display = 'none';
+    }
+
+    const existing = document.getElementById('yta-wrapper');
+    if (existing) existing.remove();
+
+    const listing = createListingElement(videos, 'SEARCH RESULTS', searchQuery);
+    const overlay = createOverlay(null);
+    overlay.appendChild(listing);
+
+    if (document.body) {
+      document.body.appendChild(overlay);
+    } else {
+      document.documentElement.appendChild(overlay);
+    }
+
+    setCustomFavicon();
+    document.title = searchQuery + ' – YT as Article';
+  } finally {
+    transforming = false;
+  }
+}
+
+async function transformSubscriptionsPage() {
+  if (transforming) {
+    console.log('transformSubscriptionsPage already running, skipping');
+    return;
+  }
+  transforming = true;
+
+  try {
+    console.log('=== transformSubscriptionsPage started ===');
+    await waitForYtInitialData(8000);
+
+    const data = extractYtInitialData();
+    if (!data) {
+      console.error('Could not extract ytInitialData');
+      transforming = false;
+      return;
+    }
+
+    const videos = extractSubscriptionsVideos(data);
+
+    const ytdApp = document.querySelector('ytd-app');
+    if (ytdApp) {
+      ytdApp.style.display = 'none';
+    }
+
+    const existing = document.getElementById('yta-wrapper');
+    if (existing) existing.remove();
+
+    const listing = createListingElement(videos, 'YOUR SUBSCRIPTIONS', 'Subscriptions');
+    const overlay = createOverlay(null);
+    overlay.appendChild(listing);
+
+    if (document.body) {
+      document.body.appendChild(overlay);
+    } else {
+      document.documentElement.appendChild(overlay);
+    }
+
+    setCustomFavicon();
+    document.title = 'Subscriptions – YT as Article';
+  } finally {
+    transforming = false;
+  }
 }
 
 async function transformWatchPage() {
@@ -1406,7 +1769,11 @@ function undoTransform() {
 
 function getPageType() {
   const path = window.location.pathname;
-  return path === '/watch' ? 'watch' : 'browse';
+  if (path === '/watch') return 'watch';
+  if (path === '/results') return 'search';
+  if (path === '/feed/subscriptions') return 'subscriptions';
+  if (path === '/' || path === '') return 'home';
+  return 'browse';
 }
 
 async function applyTransform() {
@@ -1416,12 +1783,19 @@ async function applyTransform() {
   }
 
   const pageType = getPageType();
+  document.documentElement.classList.add('yta-active');
+
+  if (pageType === 'home') {
+    window.location.replace('/feed/subscriptions');
+    return;
+  }
 
   if (pageType === 'watch') {
-    document.documentElement.classList.add('yta-active');
     await transformWatchPage();
-  } else {
-    document.documentElement.classList.add('yta-active');
+  } else if (pageType === 'search') {
+    await transformSearchPage();
+  } else if (pageType === 'subscriptions') {
+    await transformSubscriptionsPage();
   }
 }
 
