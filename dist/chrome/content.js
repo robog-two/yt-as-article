@@ -1270,86 +1270,100 @@ function extractSubscriptionsVideos(ytInitialData) {
   if (!ytInitialData) return videos;
 
   try {
-    console.log('[Subscriptions] ytInitialData top-level keys:', Object.keys(ytInitialData).slice(0, 20));
     const tabs = ytInitialData?.contents?.twoColumnBrowseResultsRenderer?.tabs;
-    console.log('[Subscriptions] tabs found:', tabs?.length);
     const tab = tabs?.find(t => t.tabRenderer?.selected) || tabs?.[0];
-    console.log('[Subscriptions] tab keys:', tab ? Object.keys(tab)[0] : 'none');
     const contents = tab?.tabRenderer?.content?.richGridRenderer?.contents || [];
-    console.log('[Subscriptions] richGridRenderer contents length:', contents.length);
 
-    if (contents.length === 0) {
-      console.log('[Subscriptions] Trying sectionListRenderer path...');
-      const contentsAlt = tab?.tabRenderer?.content?.sectionListRenderer?.contents || [];
-      console.log('[Subscriptions] sectionListRenderer contents length:', contentsAlt.length);
-    }
-
-    // Log first few item types
-    const itemTypes = contents.slice(0, 10).map(item => Object.keys(item)[0]);
-    console.log('[Subscriptions] First 10 item types:', itemTypes);
-
-    let loggedContentKeys = false;
-    let loggedLockupKeys = false;
     for (const item of contents) {
-      // richItemRenderer with richVideoRenderer or lockupViewModel
-      if (item.richItemRenderer && !loggedContentKeys) {
-        console.log('[Subscriptions] richItemRenderer.content keys:', Object.keys(item.richItemRenderer.content || {}));
-        loggedContentKeys = true;
-      }
-
-      if (item.richItemRenderer?.content?.lockupViewModel && !loggedLockupKeys) {
-        const lvm = item.richItemRenderer.content.lockupViewModel;
-        console.log('[Subscriptions] lockupViewModel keys:', Object.keys(lvm));
-        console.log('[Subscriptions] lockupViewModel.metadata keys:', Object.keys(lvm.metadata || {}));
-        console.log('[Subscriptions] lockupViewModel.contentId:', lvm.contentId);
-        console.log('[Subscriptions] lockupMetadataViewModel keys:', Object.keys(lvm.metadata?.lockupMetadataViewModel || {}));
+      // richItemRenderer with lockupViewModel (new YouTube layout)
+      const lvm = item.richItemRenderer?.content?.lockupViewModel;
+      if (lvm && lvm.contentId) {
+        const videoId = lvm.contentId;
         const lmvm = lvm.metadata?.lockupMetadataViewModel;
-        if (lmvm) {
-          console.log('[Subscriptions] lockupMetadataViewModel.title:', lmvm.title);
-          const cmvm = lmvm.metadata?.contentMetadataViewModel;
-          console.log('[Subscriptions] contentMetadataViewModel keys:', Object.keys(cmvm || {}));
-          if (cmvm) {
-            console.log('[Subscriptions] contentMetadataViewModel.metadataRows:', cmvm.metadataRows?.map(r => Object.keys(r)[0]));
+        if (!lmvm) continue;
+
+        const title = lmvm.title?.content || '';
+        const cmvm = lmvm.metadata?.contentMetadataViewModel;
+        let channel = '';
+        let viewCount = '';
+        let publishedTime = '';
+
+        if (cmvm?.metadataRows?.length > 0) {
+          // First row usually has channel name
+          const row0Parts = cmvm.metadataRows[0]?.metadataParts || [];
+          if (row0Parts.length > 0) {
+            channel = row0Parts[0]?.text?.content || '';
+          }
+          // Second row usually has views and time
+          if (cmvm.metadataRows.length > 1) {
+            const row1Parts = cmvm.metadataRows[1]?.metadataParts || [];
+            // Extract view count and published time from row parts
+            for (const part of row1Parts) {
+              const content = part?.text?.content || '';
+              if (content.includes('view')) {
+                viewCount = content;
+              } else if (content.includes('ago') || content.includes('week') || content.includes('month') || content.includes('year')) {
+                publishedTime = content;
+              }
+            }
           }
         }
-        loggedLockupKeys = true;
-      }
 
-      const rv = item.richItemRenderer?.content?.richVideoRenderer;
-      if (rv && rv.videoId) {
-        const title = rv.title?.runs?.map(r => r.text).join('') || '';
-        const channel = rv.shortBylineText?.runs?.[0]?.text || '';
-
-        if (title) {
+        if (title && videoId) {
           videos.push({
-            videoId: rv.videoId,
+            videoId: videoId,
             title: title,
             channel: channel,
             excerpt: '',
-            viewCount: rv.viewCountText?.simpleText || '',
-            publishedTime: rv.publishedTimeText?.simpleText || '',
+            viewCount: viewCount,
+            publishedTime: publishedTime,
           });
         }
         if (videos.length >= 10) break;
       }
 
-      // richSectionRenderer with date groups
+      // richSectionRenderer (date section headers like "Today", "Yesterday")
       if (item.richSectionRenderer && videos.length < 10) {
         const shelf = item.richSectionRenderer?.content?.richShelfRenderer;
         for (const si of (shelf?.contents || [])) {
-          const rv = si.richItemRenderer?.content?.richVideoRenderer;
-          if (rv && rv.videoId) {
-            const title = rv.title?.runs?.map(r => r.text).join('') || '';
-            const channel = rv.shortBylineText?.runs?.[0]?.text || '';
+          const lvm2 = si.richItemRenderer?.content?.lockupViewModel;
+          if (lvm2 && lvm2.contentId) {
+            const videoId = lvm2.contentId;
+            const lmvm = lvm2.metadata?.lockupMetadataViewModel;
+            if (!lmvm) continue;
 
-            if (title) {
+            const title = lmvm.title?.content || '';
+            const cmvm = lmvm.metadata?.contentMetadataViewModel;
+            let channel = '';
+            let viewCount = '';
+            let publishedTime = '';
+
+            if (cmvm?.metadataRows?.length > 0) {
+              const row0Parts = cmvm.metadataRows[0]?.metadataParts || [];
+              if (row0Parts.length > 0) {
+                channel = row0Parts[0]?.text?.content || '';
+              }
+              if (cmvm.metadataRows.length > 1) {
+                const row1Parts = cmvm.metadataRows[1]?.metadataParts || [];
+                for (const part of row1Parts) {
+                  const content = part?.text?.content || '';
+                  if (content.includes('view')) {
+                    viewCount = content;
+                  } else if (content.includes('ago') || content.includes('week') || content.includes('month') || content.includes('year')) {
+                    publishedTime = content;
+                  }
+                }
+              }
+            }
+
+            if (title && videoId) {
               videos.push({
-                videoId: rv.videoId,
+                videoId: videoId,
                 title: title,
                 channel: channel,
                 excerpt: '',
-                viewCount: rv.viewCountText?.simpleText || '',
-                publishedTime: rv.publishedTimeText?.simpleText || '',
+                viewCount: viewCount,
+                publishedTime: publishedTime,
               });
             }
             if (videos.length >= 10) break;
@@ -1357,39 +1371,6 @@ function extractSubscriptionsVideos(ytInitialData) {
         }
       }
       if (videos.length >= 10) break;
-    }
-
-    // Fallback: old gridVideoRenderer layout
-    if (videos.length === 0) {
-      const oldContents = tab?.tabRenderer?.content?.sectionListRenderer?.contents || [];
-      for (const section of oldContents) {
-        for (const shelf of (section.itemSectionRenderer?.contents || [])) {
-          const items = shelf.shelfRenderer?.content?.horizontalListRenderer?.items
-            || shelf.shelfRenderer?.content?.expandedShelfContentsRenderer?.items
-            || [];
-          for (const si of items) {
-            if (si.gridVideoRenderer && si.gridVideoRenderer.videoId) {
-              const gv = si.gridVideoRenderer;
-              const title = gv.title?.runs?.map(r => r.text).join('') || gv.title?.simpleText || '';
-              const channel = gv.shortBylineText?.runs?.[0]?.text || '';
-
-              if (title) {
-                videos.push({
-                  videoId: gv.videoId,
-                  title: title,
-                  channel: channel,
-                  excerpt: '',
-                  viewCount: gv.viewCountText?.simpleText || gv.shortViewCountText?.simpleText || '',
-                  publishedTime: gv.publishedTimeText?.simpleText || '',
-                });
-              }
-              if (videos.length >= 10) break;
-            }
-          }
-          if (videos.length >= 10) break;
-        }
-        if (videos.length >= 10) break;
-      }
     }
   } catch (e) {
     console.error('[Subscriptions] Error extracting videos:', e);
