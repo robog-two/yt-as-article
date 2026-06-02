@@ -1298,8 +1298,16 @@ function extractSubscriptionsVideos(ytInitialData) {
       }
 
       if (item.richItemRenderer?.content?.lockupViewModel && !loggedLockupKeys) {
-        console.log('[Subscriptions] lockupViewModel keys:', Object.keys(item.richItemRenderer.content.lockupViewModel));
-        console.log('[Subscriptions] lockupViewModel.metadata keys:', Object.keys(item.richItemRenderer.content.lockupViewModel.metadata || {}));
+        const lvm = item.richItemRenderer.content.lockupViewModel;
+        console.log('[Subscriptions] lockupViewModel keys:', Object.keys(lvm));
+        console.log('[Subscriptions] lockupViewModel.metadata keys:', Object.keys(lvm.metadata || {}));
+        console.log('[Subscriptions] lockupViewModel.contentId:', lvm.contentId);
+        console.log('[Subscriptions] lockupMetadataViewModel keys:', Object.keys(lvm.metadata?.lockupMetadataViewModel || {}));
+        const lmvm = lvm.metadata?.lockupMetadataViewModel;
+        if (lmvm) {
+          console.log('[Subscriptions] lockupMetadataViewModel.title:', lmvm.title);
+          console.log('[Subscriptions] lockupMetadataViewModel.subtitle keys:', Object.keys(lmvm.subtitle || {}));
+        }
         loggedLockupKeys = true;
       }
 
