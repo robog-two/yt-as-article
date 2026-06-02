@@ -720,21 +720,27 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
       return [];
     }
 
-    console.log('[Comments] Found continuation token, making API call...');
+    console.log('[Comments] Found continuation token:', continuationToken.substring(0, 50) + '...');
+    console.log('[Comments] API Key available:', !!apiKey);
+    console.log('[Comments] Making API call to /youtubei/v1/next');
 
     // Fetch comments using the YouTube API
+    const requestBody = {
+      context: {
+        client: {
+          clientName: 'WEB',
+          clientVersion: '2.0'
+        }
+      },
+      continuation: continuationToken
+    };
+
+    console.log('[Comments] Request body keys:', Object.keys(requestBody));
+
     const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        context: {
-          client: {
-            clientName: 'WEB',
-            clientVersion: '2.0'
-          }
-        },
-        continuation: continuationToken
-      })
+      body: JSON.stringify(requestBody)
     });
 
     console.log('[Comments] API response status:', response.status);
