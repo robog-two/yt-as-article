@@ -964,7 +964,8 @@ async function transformWatchPage() {
 
     // Customize favicon and document title
     setCustomFavicon();
-    document.title = title;
+    const author = videoMetadata.author && videoMetadata.author !== 'Unknown' ? videoMetadata.author : null;
+    document.title = author ? `${title} - by ${author}` : title;
   } finally {
     transforming = false;
   }
