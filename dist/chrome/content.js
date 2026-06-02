@@ -1133,14 +1133,10 @@ function createPubHeader(publishDate) {
 function createSearchModal() {
   const modal = document.createElement('div');
   modal.id = 'yta-search-modal';
-  modal.className = 'yta-search-modal';
-
-  const container = document.createElement('div');
-  container.className = 'yta-search-container';
 
   const input = document.createElement('input');
   input.type = 'text';
-  input.placeholder = 'Search YouTube...';
+  input.placeholder = 'Type and press enter...';
   input.className = 'yta-search-input';
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -1153,20 +1149,8 @@ function createSearchModal() {
       modal.style.display = 'none';
     }
   });
-  container.appendChild(input);
 
-  const submitBtn = document.createElement('button');
-  submitBtn.className = 'yta-search-submit';
-  submitBtn.textContent = 'Search';
-  submitBtn.addEventListener('click', () => {
-    const query = input.value.trim();
-    if (query) {
-      window.location.href = `/results?search_query=${encodeURIComponent(query)}`;
-    }
-  });
-  container.appendChild(submitBtn);
-
-  modal.appendChild(container);
+  modal.appendChild(input);
 
   // Close modal when clicking outside
   modal.addEventListener('click', (e) => {
