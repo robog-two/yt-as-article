@@ -673,11 +673,28 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
                 const item = contents[j];
                 console.log(`[Comments] Item ${j} keys:`, Object.keys(item)[0]);
 
-                // Look for continuation item
+                // Look for continuation item directly
                 if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
                   continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
                   console.log('[Comments] Found token in continuation item');
                   break;
+                }
+
+                // Look inside itemSectionRenderer
+                if (item.itemSectionRenderer?.contents) {
+                  console.log('[Comments] Found itemSectionRenderer with', item.itemSectionRenderer.contents.length, 'contents');
+                  for (let k = 0; k < item.itemSectionRenderer.contents.length; k++) {
+                    const subItem = item.itemSectionRenderer.contents[k];
+                    console.log(`[Comments] SubItem ${k} type:`, Object.keys(subItem)[0]);
+
+                    // Look for continuation token in subitems
+                    if (subItem.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
+                      continuationToken = subItem.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+                      console.log('[Comments] Found token in itemSectionRenderer subitem');
+                      break;
+                    }
+                  }
+                  if (continuationToken) break;
                 }
               }
             }
