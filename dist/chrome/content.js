@@ -544,46 +544,74 @@ function hasMultipleSentences(text) {
 
 function extractComments() {
   const comments = [];
-  const commentElements = document.querySelectorAll('ytd-comment-thread-renderer');
 
-  commentElements.forEach((el) => {
-    const authorEl = el.querySelector('#author-text span');
-    const textEl = el.querySelector('#content-text yt-formatted-string');
+  // Try multiple selector approaches for better compatibility
+  const selectors = [
+    // Current YouTube structure
+    'ytd-comment-thread-renderer',
+    // Alternative structure
+    'ytd-comment-renderer[data-is-continuation]',
+  ];
 
-    if (authorEl && textEl) {
-      const author = authorEl.textContent.trim();
-      const text = textEl.textContent.trim();
+  for (const selector of selectors) {
+    const commentElements = document.querySelectorAll(selector);
+    if (commentElements.length > 0) {
+      console.log(`Found ${commentElements.length} comments using selector: ${selector}`);
 
-      // Only include comments with more than one sentence
-      if (hasMultipleSentences(text)) {
-        const comment = {
-          author,
-          text,
-          replies: [],
-        };
+      commentElements.forEach((el) => {
+        // Try different selectors for author and text
+        let authorEl = el.querySelector('#author-text span');
+        let textEl = el.querySelector('#content-text yt-formatted-string');
 
-        const replyEls = el.querySelectorAll(
-          'ytd-comment-renderer[slot="replies"] #content-text yt-formatted-string'
-        );
-        const replyAuthors = el.querySelectorAll(
-          'ytd-comment-renderer[slot="replies"] #author-text span'
-        );
+        // Fallback selectors
+        if (!authorEl) {
+          authorEl = el.querySelector('[class*="author"]');
+        }
+        if (!textEl) {
+          textEl = el.querySelector('[class*="content"] yt-formatted-string, [class*="comment-text"]');
+        }
 
-        replyAuthors.forEach((replyAuthor, index) => {
-          const replyText = replyEls[index];
-          if (replyText) {
-            comment.replies.push({
-              author: replyAuthor.textContent.trim(),
-              text: replyText.textContent.trim(),
+        if (authorEl && textEl) {
+          const author = authorEl.textContent.trim();
+          let text = textEl.textContent.trim();
+
+          // Clean up text (remove expand/collapse markers)
+          text = text.replace(/\s*Show\s*less\s*$/, '').replace(/\s*Show\s*more\s*$/, '').trim();
+
+          // Only include comments with more than one sentence
+          if (hasMultipleSentences(text)) {
+            const comment = {
+              author,
+              text,
+              replies: [],
+            };
+
+            // Try to extract replies
+            const replyContainers = el.querySelectorAll('ytd-comment-renderer[slot="replies"]');
+            replyContainers.forEach((replyEl) => {
+              const replyAuthor = replyEl.querySelector('#author-text span');
+              const replyText = replyEl.querySelector('#content-text yt-formatted-string');
+
+              if (replyAuthor && replyText) {
+                comment.replies.push({
+                  author: replyAuthor.textContent.trim(),
+                  text: replyText.textContent.trim().replace(/\s*Show\s*less\s*$/, '').replace(/\s*Show\s*more\s*$/, '').trim(),
+                });
+              }
             });
-          }
-        });
 
-        comments.push(comment);
+            comments.push(comment);
+          }
+        }
+      });
+
+      if (comments.length > 0) {
+        break; // Stop if we found comments
       }
     }
-  });
+  }
 
+  console.log(`Extracted ${comments.length} comments total`);
   return comments;
 }
 
