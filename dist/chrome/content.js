@@ -370,9 +370,12 @@ function formatTranscriptAsArticle(transcriptData, chapters = []) {
       };
       content.push(currentSection);
 
-      // Start fresh with only the text after the period, don't accumulate old text
+      // Start fresh with only the text after the period, don't accumulate old text.
+      // Anchor lastEndTime to this segment's start so the silence-gap check below
+      // doesn't see a huge (startTime - 0) gap and split the carried-over sentence
+      // into its own paragraph right after the heading.
       currentParagraph = afterPeriod;
-      lastEndTime = 0;
+      lastEndTime = startTime;
     }
 
     // Accumulate paragraph text

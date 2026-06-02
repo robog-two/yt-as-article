@@ -112,8 +112,8 @@
 .yta-section-header {
   font-size: 1.5rem;
   font-weight: 700;
-  margin: 0 0 1.5rem 0;
-  padding: 1.5rem 0 0 0;
+  margin: 2.5rem 0 1.5rem 0;
+  padding-top: 1.5rem;
   border-top: 2px solid var(--yta-accent);
   color: var(--yta-accent);
   font-family: var(--yta-font);
@@ -123,6 +123,7 @@
 .yta-section-header:first-of-type {
   border-top: none;
   padding-top: 0;
+  margin-top: 1.5rem;
 }
 
 .yta-transcript p {
