@@ -787,7 +787,14 @@ async function fetchCommentsViaAPI(videoId, innertube_api_key) {
 
     const comments = [];
 
-    // Extract comments from response
+    // Try to extract comments from frameworkUpdates (same as initial page)
+    const frameComments = extractCommentsFromFrameworkUpdates(data);
+    if (frameComments && frameComments.length > 0) {
+      console.log('[Comments] Found', frameComments.length, 'comments in API response frameworkUpdates');
+      return frameComments;
+    }
+
+    // Fallback: try onResponseReceivedEndpoints
     const onResponseReceivedEndpoints = data.onResponseReceivedEndpoints || [];
     console.log('[Comments] Found', onResponseReceivedEndpoints.length, 'response endpoints');
 
@@ -826,8 +833,8 @@ async function fetchCommentsViaAPI(videoId, innertube_api_key) {
       }
     }
 
-    console.log('[Comments] Total comments extracted:', comments.length);
-    return comments;
+    console.log('[Comments] Total comments extracted via API:', comments.length);
+    return comments.length > 0 ? comments : [];
   } catch (e) {
     console.error('[Comments] Error fetching comments via API:', e);
     return [];
