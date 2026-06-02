@@ -796,7 +796,7 @@ async function transformWatchPage() {
     console.log('5 seconds elapsed, extracting data now');
 
   // Prepare data while YouTube UI is still visible
-  const title = getVideoTitle();
+  let title = getVideoTitle();
   const description = getVideoDescription();
   const comments = extractComments();
   console.log('Basic data extracted: title =', title, ', description length =', description?.length, ', comments =', comments?.length);
