@@ -949,8 +949,30 @@ function createArticleElement(data) {
   if (videoId) {
     const thumbnail = document.createElement('img');
     thumbnail.className = 'yta-thumbnail';
-    thumbnail.src = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
     thumbnail.alt = title;
+
+    // Use actual video frames (hq1, hq2, hq3) instead of custom thumbnail
+    // These are extracted frames from the video, not the photoshopped thumbnail
+    // Fallback to mq series if hq unavailable, then to custom thumbnail as last resort
+    const frameUrls = [
+      `https://img.youtube.com/vi/${videoId}/hq1.jpg`,
+      `https://img.youtube.com/vi/${videoId}/hq2.jpg`,
+      `https://img.youtube.com/vi/${videoId}/hq3.jpg`,
+      `https://img.youtube.com/vi/${videoId}/mq1.jpg`,
+      `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+    ];
+
+    let frameIndex = 0;
+    const tryNextFrame = () => {
+      if (frameIndex < frameUrls.length) {
+        thumbnail.src = frameUrls[frameIndex];
+        frameIndex++;
+      }
+    };
+
+    thumbnail.onerror = tryNextFrame;
+    tryNextFrame();
+
     header.appendChild(thumbnail);
   }
 
