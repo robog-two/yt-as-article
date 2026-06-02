@@ -650,13 +650,35 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
       console.log('[Comments] Token not found via standard paths. Logging full structure...');
       console.log('[Comments] Root keys:', Object.keys(ytInitialData).slice(0, 30));
 
-      // Try to find in engagementPanels
+      // Try to find in engagementPanels (comments panel)
       if (ytInitialData.engagementPanels) {
         console.log('[Comments] Found engagementPanels with', ytInitialData.engagementPanels.length, 'panels');
         for (let i = 0; i < ytInitialData.engagementPanels.length; i++) {
           const panel = ytInitialData.engagementPanels[i];
           const panelId = panel.engagementPanelSectionListRenderer?.panelIdentifier;
           console.log(`[Comments] Panel ${i}: ${panelId}`);
+
+          // Found the comments panel!
+          if (panelId === 'engagement-panel-comments-section') {
+            console.log('[Comments] Found comments panel! Searching for continuation token...');
+            const panelContent = panel.engagementPanelSectionListRenderer?.content;
+            console.log('[Comments] Panel content keys:', panelContent ? Object.keys(panelContent) : 'none');
+
+            // Try to find continuation token in the panel
+            if (panelContent?.structuredDescriptionContentRenderer?.items) {
+              const items = panelContent.structuredDescriptionContentRenderer.items;
+              console.log('[Comments] Found', items.length, 'items in panel content');
+
+              for (let j = 0; j < items.length; j++) {
+                const item = items[j];
+                if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
+                  continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+                  console.log('[Comments] Found token in panel item', j);
+                  break;
+                }
+              }
+            }
+          }
         }
       }
 
