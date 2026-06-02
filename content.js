@@ -1284,6 +1284,10 @@ function extractSubscriptionsVideos(ytInitialData) {
       console.log('[Subscriptions] sectionListRenderer contents length:', contentsAlt.length);
     }
 
+    // Log first few item types
+    const itemTypes = contents.slice(0, 10).map(item => Object.keys(item)[0]);
+    console.log('[Subscriptions] First 10 item types:', itemTypes);
+
     for (const item of contents) {
       // richItemRenderer with richVideoRenderer
       const rv = item.richItemRenderer?.content?.richVideoRenderer;
