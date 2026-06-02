@@ -544,6 +544,8 @@ function hasMultipleSentences(text) {
 
 async function fetchCommentsViaAPI(videoId, apiKey) {
   try {
+    console.log('[Comments] Starting comment fetch for video:', videoId);
+
     // Extract ytInitialData to get comment continuation token
     const scripts = document.querySelectorAll('script');
     let ytInitialData = null;
@@ -593,19 +595,24 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
     }
 
     if (!ytInitialData) {
-      console.log('Could not find ytInitialData for comments');
+      console.log('[Comments] Could not find ytInitialData');
       return [];
     }
+
+    console.log('[Comments] Found ytInitialData, searching for continuation token...');
 
     // Find continuation token in secondaryContents or primary results
     let continuationToken = null;
 
     // Try to find in secondaryContents (where comments usually are)
     if (ytInitialData.secondaryContents?.secondaryResults?.results) {
+      console.log('[Comments] Checking secondaryContents.secondaryResults');
       const results = ytInitialData.secondaryContents.secondaryResults.results;
+      console.log('[Comments] Found', results.length, 'items in results');
       for (const item of results) {
         if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
           continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+          console.log('[Comments] Found token in secondaryContents');
           break;
         }
       }
@@ -613,21 +620,40 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
 
     // Fallback: try twoColumnWatchNextResults
     if (!continuationToken && ytInitialData.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults?.results) {
+      console.log('[Comments] Checking twoColumnWatchNextResults path');
       const results = ytInitialData.contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results;
       for (const item of results) {
         if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
           continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+          console.log('[Comments] Found token in twoColumnWatchNextResults');
           break;
         }
       }
     }
 
+    // Debug: log the structure if token not found
     if (!continuationToken) {
-      console.log('Could not find continuation token for comments');
+      console.log('[Comments] Token not found. Secondary contents structure:', {
+        hasSecondaryContents: !!ytInitialData.secondaryContents,
+        hasContents: !!ytInitialData.contents,
+        secondaryContentsKeys: Object.keys(ytInitialData.secondaryContents || {}),
+        contentsKeys: Object.keys(ytInitialData.contents || {})
+      });
+
+      // Try to find ANY continuation token anywhere in the data
+      const tokenSearch = JSON.stringify(ytInitialData).match(/"token":"([^"]+continuation[^"]+)"/);
+      if (tokenSearch && tokenSearch[1]) {
+        continuationToken = tokenSearch[1];
+        console.log('[Comments] Found token via text search');
+      }
+    }
+
+    if (!continuationToken) {
+      console.log('[Comments] Could not find continuation token');
       return [];
     }
 
-    console.log('Found continuation token, fetching comments...');
+    console.log('[Comments] Found continuation token, making API call...');
 
     // Fetch comments using the YouTube API
     const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${apiKey}`, {
@@ -644,50 +670,62 @@ async function fetchCommentsViaAPI(videoId, apiKey) {
       })
     });
 
+    console.log('[Comments] API response status:', response.status);
+
     if (!response.ok) {
-      console.error('Failed to fetch comments:', response.status);
+      console.error('[Comments] Failed to fetch comments, status:', response.status);
       return [];
     }
 
     const data = await response.json();
+    console.log('[Comments] API response received, parsing...');
+    console.log('[Comments] Response keys:', Object.keys(data).slice(0, 10));
+
     const comments = [];
 
     // Extract comments from response
     const onResponseReceivedEndpoints = data.onResponseReceivedEndpoints || [];
-    for (const endpoint of onResponseReceivedEndpoints) {
-      if (endpoint.appendContinuationItemsAction?.continuationItems) {
-        for (const item of endpoint.appendContinuationItemsAction.continuationItems) {
-          // Handle comment thread renderers
-          if (item.commentThreadRenderer) {
-            const threadComment = item.commentThreadRenderer.comment?.commentRenderer;
-            if (threadComment) {
-              const author = threadComment.authorName?.simpleText || 'Unknown';
-              const contentRuns = threadComment.contentText?.runs || [];
-              const text = contentRuns.map(r => r.text).join('');
+    console.log('[Comments] Found', onResponseReceivedEndpoints.length, 'response endpoints');
 
-              if (text && hasMultipleSentences(text)) {
-                comments.push({ author, text, replies: [] });
-              }
-            }
-          }
-          // Handle regular comment renderers
-          else if (item.commentRenderer) {
-            const author = item.commentRenderer.authorName?.simpleText || 'Unknown';
-            const contentRuns = item.commentRenderer.contentText?.runs || [];
+    for (const endpoint of onResponseReceivedEndpoints) {
+      const items = endpoint.appendContinuationItemsAction?.continuationItems || [];
+      console.log('[Comments] Processing endpoint with', items.length, 'items');
+
+      for (const item of items) {
+        // Handle comment thread renderers
+        if (item.commentThreadRenderer) {
+          const threadComment = item.commentThreadRenderer.comment?.commentRenderer;
+          if (threadComment) {
+            const author = threadComment.authorName?.simpleText || 'Unknown';
+            const contentRuns = threadComment.contentText?.runs || [];
             const text = contentRuns.map(r => r.text).join('');
+
+            console.log('[Comments] Found thread comment:', text.substring(0, 50) + '...');
 
             if (text && hasMultipleSentences(text)) {
               comments.push({ author, text, replies: [] });
             }
           }
         }
+        // Handle regular comment renderers
+        else if (item.commentRenderer) {
+          const author = item.commentRenderer.authorName?.simpleText || 'Unknown';
+          const contentRuns = item.commentRenderer.contentText?.runs || [];
+          const text = contentRuns.map(r => r.text).join('');
+
+          console.log('[Comments] Found regular comment:', text.substring(0, 50) + '...');
+
+          if (text && hasMultipleSentences(text)) {
+            comments.push({ author, text, replies: [] });
+          }
+        }
       }
     }
 
-    console.log(`Fetched ${comments.length} comments via API`);
+    console.log('[Comments] Total comments extracted:', comments.length);
     return comments;
   } catch (e) {
-    console.error('Error fetching comments via API:', e);
+    console.error('[Comments] Error fetching comments via API:', e);
     return [];
   }
 }
