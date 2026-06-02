@@ -800,6 +800,23 @@ async function waitForPageData(maxWaitMs = 10000) {
   return false;
 }
 
+function setCustomFavicon() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+    <rect width="64" height="64" fill="white"/>
+    <text x="32" y="44" font-family="Georgia, serif" font-size="36" font-weight="bold" text-anchor="middle" fill="black">yt</text>
+  </svg>`;
+  const dataUrl = 'data:image/svg+xml;base64,' + btoa(svg);
+
+  let link = document.querySelector("link[rel*='icon']");
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    document.head.appendChild(link);
+  }
+  link.href = dataUrl;
+  console.log('Custom favicon set');
+}
+
 async function transformWatchPage() {
   if (transforming) {
     console.log('transformWatchPage already running, skipping');
@@ -944,6 +961,10 @@ async function transformWatchPage() {
       console.error('document.body is null, cannot insert overlay');
       document.documentElement.appendChild(overlay);
     }
+
+    // Customize favicon and document title
+    setCustomFavicon();
+    document.title = title;
   } finally {
     transforming = false;
   }
@@ -959,6 +980,13 @@ function undoTransform() {
   if (ytdApp) {
     ytdApp.style.display = 'block';
   }
+
+  // Restore default YouTube favicon and title
+  const link = document.querySelector("link[rel*='icon']");
+  if (link) {
+    link.href = '/favicon.ico';
+  }
+  document.title = getVideoTitle();
 }
 
 function getPageType() {
