@@ -71,6 +71,16 @@
   margin-bottom: 1rem;
 }
 
+.yta-thumbnail {
+  width: 100%;
+  max-width: 680px;
+  height: auto;
+  display: block;
+  margin: 0 0 2rem 0;
+  filter: grayscale(100%) contrast(1.15) sepia(15%);
+  border: 1px solid rgba(139, 69, 19, 0.3);
+}
+
 #yta-article h1 {
   font-size: 2.5rem;
   font-weight: 700;
@@ -280,6 +290,10 @@ html.yta-active a:visited,
 
   #yta-article {
     padding: 0 1rem;
+  }
+
+  .yta-thumbnail {
+    margin: 0 -1rem 2rem -1rem;
   }
 
   #yta-article h1 {

@@ -583,6 +583,7 @@ function createArticleElement(data) {
     author,
     viewCount,
     publishDate,
+    videoId,
   } = data;
 
   console.log('createArticleElement received:', {
@@ -604,6 +605,14 @@ function createArticleElement(data) {
   category.className = 'yta-category';
   category.textContent = 'VIDEO';
   header.appendChild(category);
+
+  if (videoId) {
+    const thumbnail = document.createElement('img');
+    thumbnail.className = 'yta-thumbnail';
+    thumbnail.src = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+    thumbnail.alt = title;
+    header.appendChild(thumbnail);
+  }
 
   const titleEl = document.createElement('h1');
   titleEl.textContent = title;
@@ -897,6 +906,7 @@ async function transformWatchPage() {
     author: videoMetadata.author,
     viewCount: videoMetadata.viewCount,
     publishDate: videoMetadata.publishDate,
+    videoId: getVideoId(),
   });
 
   // Create overlay
