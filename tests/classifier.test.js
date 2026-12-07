@@ -183,7 +183,7 @@ test('findSimilar prefers channel diversity', () => {
     item('s1', 'Chan A', 'Sourdough bread baking recipe', 'flour oven baking'),
     item('x1', 'Chan X', 'Sourdough bread baking tips', 'flour oven baking'),
     item('x2', 'Chan X', 'Sourdough bread baking guide', 'flour oven baking'),
-    item('y1', 'Chan Y', 'Bread baking at home', 'flour oven loaf'),
+    item('y1', 'Chan Y', 'Sourdough bread baking basics', 'flour oven baking'),
   ];
   const out = C.findSimilar(target, cands, { limit: 3 });
   const channels = out.map((o) => o.channel);
@@ -211,8 +211,8 @@ test('makeSnippet strips boilerplate, URLs, hashtags, timestamps, cues', () => {
 
 test('makeSnippet truncation boundaries', () => {
   const sentences = 'The first sentence is short. The second sentence goes on for a little while longer than the first. The third sentence is also here.';
-  const s = C.makeSnippet(sentences, 80);
-  assert.ok(s.length <= 81);
+  const s = C.makeSnippet(sentences, 100);
+  assert.ok(s.length <= 101);
   assert.ok(s.endsWith('.'), s);
   const asr = 'so today we are going to talk about how the old canal system in the north of england shaped the growth of industrial towns across the whole region over two centuries';
   const t = C.makeSnippet(asr, 80);

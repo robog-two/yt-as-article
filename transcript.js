@@ -240,7 +240,8 @@ globalThis.YTA = globalThis.YTA || {};
         const hit = codes.find((c) => normLang(c) === target) || codes.find((c) => baseLang(c) === baseLang(target));
         code = hit || null;
       } else {
-        code = baseLang(target) === target ? target : target;
+        const zh = { 'zh-tw': 'zh-Hant', 'zh-hk': 'zh-Hant', 'zh-cn': 'zh-Hans', 'zh-sg': 'zh-Hans' };
+        code = zh[target] || baseLang(target);
       }
       if (code && baseLang(code) !== baseLang(trackLang(original))) return { track: original, translateTo: code };
     }
@@ -274,7 +275,7 @@ globalThis.YTA = globalThis.YTA || {};
     };
     const base = opts.fetchImpl || globalThis.fetch?.bind(globalThis);
     const primary = opts.pageContextFetch || (base && wrap(base));
-    return { primary, plain: base && wrap(base) };
+    return { primary, raw: base };
   }
 
   function playerResponseFor(videoId, pr) {
@@ -313,7 +314,6 @@ globalThis.YTA = globalThis.YTA || {};
     for (const fmt of formats) {
       if (ctx.requests >= MAX_REQUESTS) return null;
       const url = buildTimedTextUrl(track, fmt, asrSameLang);
-      if (requiresPoToken(url) && ctx.poSeen.has(url)) return null;
       ctx.requests++;
       let res;
       try {
@@ -330,7 +330,7 @@ globalThis.YTA = globalThis.YTA || {};
       }
       if (!res?.ok) {
         console.warn(LOG, label, 'timedtext HTTP', res?.status);
-        if (res?.status === 429 || res?.status === 403) return null;
+        if (res?.status === 429 || res?.status === 403) { ctx.stop = true; return null; }
         continue;
       }
       const segments = parseTimedText(body);
@@ -485,8 +485,9 @@ globalThis.YTA = globalThis.YTA || {};
       if (!pr) { console.warn(LOG, 'watch page had no ytInitialPlayerResponse'); return setPageError(videoId, 'network'); }
       const status = pr.playabilityStatus?.status;
       if (status && status !== 'OK' && status !== 'LIVE_STREAM_OFFLINE') {
-        console.warn(LOG, 'video not playable:', status, pr.playabilityStatus?.reason || '');
-        return setPageError(videoId, 'unavailable');
+        const why = pr.playabilityStatus?.reason || '';
+        console.warn(LOG, 'video not playable:', status, why);
+        return setPageError(videoId, /not a bot|unusual traffic|too many requests/i.test(why) ? 'blocked' : 'unavailable');
       }
       const metadata = buildMetadata(videoId, pr, parsed.initialData);
       metadata.title = metadata.title || titleFromHtml(html) || videoId;
@@ -553,7 +554,7 @@ globalThis.YTA = globalThis.YTA || {};
     const ensurePage = async () => {
       if (pageFetched) return;
       pageFetched = true;
-      const page = await fetchVideoPage(videoId, http.plain);
+      const page = await fetchVideoPage(videoId, http.raw);
       if (!page) return;
       pr = pr || page.playerResponse;
       initialData = initialData || page.initialData;
@@ -577,7 +578,7 @@ globalThis.YTA = globalThis.YTA || {};
       if (noCaptionsHint) console.log(LOG, 'page reports no captions; probing only', clients.map((c) => c.id).join(','));
 
       for (const c of clients) {
-        if (ctx.requests >= MAX_REQUESTS) break;
+        if (ctx.requests >= MAX_REQUESTS || ctx.stop) break;
         await sleep(delayMs);
         let json;
         try { json = await fetchPlayerViaClient(videoId, c, ctx, apiKey, visitorData, languages); } catch (e) {
@@ -594,7 +595,7 @@ globalThis.YTA = globalThis.YTA || {};
         if (t) { console.log(LOG, 'success via', t.source); return t; }
       }
 
-      if (!noCaptionsHint) {
+      if (!noCaptionsHint && !ctx.stop) {
         if (!initialData) await ensurePage();
         if (initialData) {
           await sleep(delayMs);

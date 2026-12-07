@@ -421,20 +421,20 @@ html.yta-active a:hover,
 /* Listing page (search / subscriptions) */
 #yta-listing {
   max-width: var(--yta-max-width);
-  margin: 0 auto 4rem auto;
-  padding: 0 1.5rem;
+  margin: 0 auto var(--yta-space-6) auto;
+  padding: 0 var(--yta-space-4);
 }
 
 .yta-listing-header {
-  margin-bottom: 3rem;
-  border-bottom: 2px solid var(--yta-accent);
-  padding-bottom: 2rem;
+  margin-bottom: var(--yta-space-5);
+  border-bottom: 1px solid var(--yta-rule);
+  padding-bottom: var(--yta-space-4);
 }
 
 .yta-listing-header h1 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin: 1.5rem 0 0 0;
+  font-size: 2.25rem;
+  font-weight: 600;
+  margin: var(--yta-space-4) 0 0 0;
   padding: 0;
   border: none;
   color: var(--yta-text);
@@ -452,9 +452,9 @@ html.yta-active a:hover,
 .yta-video-item {
   counter-increment: video-counter;
   display: flex;
-  gap: 1.5rem;
-  padding: 2rem 0;
-  border-bottom: 1px solid rgba(139, 69, 19, 0.3);
+  gap: var(--yta-space-4);
+  padding: var(--yta-space-4) 0;
+  border-bottom: 1px solid var(--yta-rule);
 }
 
 .yta-video-item:last-child {
@@ -464,10 +464,9 @@ html.yta-active a:hover,
 .yta-video-number::before {
   content: counter(video-counter);
   display: block;
-  font-size: 2rem;
-  font-weight: 700;
-  color: var(--yta-accent);
-  opacity: 0.4;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--yta-text-muted);
   font-variant-numeric: oldstyle-nums;
   min-width: 2rem;
   text-align: right;
@@ -478,14 +477,15 @@ html.yta-active a:hover,
 }
 
 .yta-video-title {
-  margin: 0 0 0.5rem 0;
-  font-size: 1.3rem;
+  margin: 0 0 var(--yta-space-2) 0;
+  font-size: 1.25rem;
   line-height: 1.3;
   font-family: var(--yta-font);
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.yta-video-title a {
+.yta-video-title a,
+.yta-video-title a:visited {
   color: var(--yta-text);
   text-decoration: none;
 }
@@ -496,24 +496,24 @@ html.yta-active a:hover,
 }
 
 .yta-video-byline {
-  font-size: 13px;
-  color: var(--yta-accent);
-  margin: 0.4rem 0 0.75rem 0;
-  font-weight: 500;
+  font-family: var(--yta-font-ui);
+  font-size: 0.8125rem;
+  color: var(--yta-text-muted);
+  margin: var(--yta-space-1) 0 var(--yta-space-2) 0;
 }
 
 .yta-video-excerpt {
-  font-style: italic;
-  font-size: 15px;
+  font-style: normal;
+  font-size: 1rem;
   margin: 0;
-  line-height: 1.6;
-  color: var(--yta-text);
+  line-height: 1.55;
+  color: var(--yta-text-muted);
 }
 
 /* Responsive adjustments for listing */
 @media (max-width: 800px) {
   #yta-listing {
-    padding: 0 1.5rem;
+    padding: 0 var(--yta-space-4);
   }
 
   .yta-listing-header h1 {
@@ -523,7 +523,7 @@ html.yta-active a:hover,
 
 @media (max-width: 600px) {
   #yta-listing {
-    padding: 0 1rem;
+    padding: 0 var(--yta-space-3);
   }
 
   .yta-listing-header h1 {
@@ -533,7 +533,7 @@ html.yta-active a:hover,
   .yta-video-item {
     flex-direction: column;
     gap: 0;
-    padding: 1.5rem 0;
+    padding: var(--yta-space-3) 0;
   }
 
   .yta-video-number::before {
@@ -541,11 +541,7 @@ html.yta-active a:hover,
   }
 
   .yta-video-title {
-    font-size: 1.15rem;
-  }
-
-  .yta-video-byline {
-    font-size: 12px;
+    font-size: 1.125rem;
   }
 }
 
@@ -557,7 +553,7 @@ html.yta-active a:hover,
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.3);
+  background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(4px);
   z-index: 10000;
   justify-content: center;
@@ -565,23 +561,19 @@ html.yta-active a:hover,
 }
 
 .yta-search-input {
-  padding: 1rem;
-  font-size: 1.2rem;
-  border: none;
-  border-radius: 0;
+  padding: var(--yta-space-3);
+  font-size: 1.125rem;
+  border: 1px solid var(--yta-rule);
+  border-radius: 4px;
   font-family: var(--yta-font);
   color: var(--yta-text);
   background: var(--yta-bg);
   width: 90%;
-  max-width: 500px;
-}
-
-.yta-search-input:focus {
-  outline: none;
+  max-width: 32rem;
 }
 
 .yta-search-input::placeholder {
-  color: var(--yta-text);
+  color: var(--yta-text-muted);
 }
 
 /* ===== Further reading (related.js) ===== */
