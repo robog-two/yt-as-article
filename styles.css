@@ -365,6 +365,13 @@ html.yta-active a:hover,
   text-decoration-thickness: 0.14em;
 }
 
+/* Desktop readers sit ~60cm from large monitors; body text scales up a step so the visual angle matches a laptop. */
+@media (min-width: 1400px) {
+  :root {
+    --yta-fs-body: 1.25rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #yta-wrapper,
   #yta-wrapper * {

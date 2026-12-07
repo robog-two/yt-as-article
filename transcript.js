@@ -366,7 +366,7 @@ globalThis.YTA = globalThis.YTA || {};
       tracksForIndex: tracks,
     });
     if (!pick) return null;
-    console.log(LOG, label, 'picked', trackLang(pick.track), isAsr(pick.track) ? '(asr)' : '(manual)', pick.translateTo ? 'translate->' + pick.translateTo : '');
+    console.log(LOG, label, tracks.length, 'tracks,', (tl.translationLanguages || []).length, 'translation langs; picked', trackLang(pick.track), isAsr(pick.track) ? '(asr)' : '(manual)', pick.translateTo ? 'translate->' + pick.translateTo : '');
     const r = await getSegmentsFromTrack(pick.track, pick.translateTo, ctx, label);
     if (!r) return null;
     return buildTranscript(pick.track, pick.translateTo, r.segments, label + ':' + r.fmt);
