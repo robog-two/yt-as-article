@@ -527,7 +527,11 @@ globalThis.YTA = globalThis.YTA || {};
       headers,
       body: JSON.stringify({ context, videoId, contentCheckOk: true, racyCheckOk: true }),
     });
-    if (!res?.ok) { console.warn(LOG, c.id, 'player HTTP', res?.status); return null; }
+    if (!res?.ok) {
+      console.warn(LOG, c.id, 'player HTTP', res?.status);
+      if (res?.status === 429) ctx.stop = true;
+      return null;
+    }
     try { return JSON.parse(res.text); } catch { return null; }
   }
 
