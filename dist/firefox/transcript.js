@@ -162,32 +162,88 @@ globalThis.YTA = globalThis.YTA || {};
       .trim();
   }
 
+  const JS_SIMPLE_ESC = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' };
+
+  // m.youtube.com ships ytInitialData as a quoted JS string ('\x7b\x22...'), not an object literal.
+  // Returns { value, end } or null when the literal is unterminated or has a malformed escape.
+  function decodeJsString(text, quoteAt) {
+    const quote = text[quoteAt];
+    let out = '';
+    for (let i = quoteAt + 1; i < text.length; i++) {
+      const c = text[i];
+      if (c === quote) return { value: out, end: i };
+      if (c !== '\\') { out += c; continue; }
+      const n = text[++i];
+      if (n === 'x') {
+        const h = text.substr(i + 1, 2);
+        if (!/^[0-9a-fA-F]{2}$/.test(h)) return null;
+        out += String.fromCharCode(parseInt(h, 16));
+        i += 2;
+      } else if (n === 'u') {
+        if (text[i + 1] === '{') {
+          const close = text.indexOf('}', i);
+          const cp = close === -1 ? NaN : parseInt(text.slice(i + 2, close), 16);
+          if (!Number.isFinite(cp) || cp > 0x10ffff) return null;
+          out += String.fromCodePoint(cp);
+          i = close;
+        } else {
+          const h = text.substr(i + 1, 4);
+          if (!/^[0-9a-fA-F]{4}$/.test(h)) return null;
+          out += String.fromCharCode(parseInt(h, 16));
+          i += 4;
+        }
+      } else if (n === '\r') {
+        if (text[i + 1] === '\n') i++;
+      } else if (n === '\n') {
+        // line continuation
+      } else if (n === undefined) {
+        return null;
+      } else {
+        out += Object.prototype.hasOwnProperty.call(JS_SIMPLE_ESC, n) ? JS_SIMPLE_ESC[n] : n;
+      }
+    }
+    return null;
+  }
+
+  function scanObjectEnd(text, start) {
+    let depth = 0;
+    let inString = false;
+    let esc = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === '"') { inString = !inString; continue; }
+      if (inString) continue;
+      if (c === '{') depth++;
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  // Handles `var X = {...}` / `window["X"] = {...}` (desktop) and `var X = '\x7b...'` (mobile).
   function extractJsonVar(text, varName) {
     if (!text || !varName) return null;
-    const re = new RegExp('(?:var\\s+|window\\[["\']|window\\.)?' + varName.replace(/[$]/g, '\\$') + '(?:["\']\\])?\\s*=\\s*\\{');
-    let from = 0;
-    while (from < text.length) {
-      const m = re.exec(text.slice(from));
-      if (!m) return null;
-      const start = from + m.index + m[0].length - 1;
-      let depth = 0;
-      let inString = false;
-      let esc = false;
-      let end = -1;
-      for (let i = start; i < text.length; i++) {
-        const c = text[i];
-        if (esc) { esc = false; continue; }
-        if (c === '\\') { esc = true; continue; }
-        if (c === '"') { inString = !inString; continue; }
-        if (inString) continue;
-        if (c === '{') depth++;
-        else if (c === '}') {
-          depth--;
-          if (depth === 0) { end = i; break; }
-        }
+    const re = new RegExp('(?:var\\s+|window\\[["\']|window\\.)?' + varName.replace(/[$]/g, '\\$') + '(?:["\']\\])?\\s*=\\s*(?=[{\'"])', 'g');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const start = m.index + m[0].length;
+      if (text[start] === '{') {
+        const end = scanObjectEnd(text, start);
+        if (end === -1) return null;
+        try { return JSON.parse(text.slice(start, end + 1)); } catch { re.lastIndex = end + 1; }
+      } else {
+        const lit = decodeJsString(text, start);
+        if (!lit) continue;
+        try {
+          const parsed = JSON.parse(lit.value);
+          if (parsed && typeof parsed === 'object') return parsed;
+        } catch { /* not JSON; keep scanning */ }
+        re.lastIndex = lit.end + 1;
       }
-      if (end === -1) return null;
-      try { return JSON.parse(text.slice(start, end + 1)); } catch { from = end + 1; }
     }
     return null;
   }
@@ -435,12 +491,14 @@ globalThis.YTA = globalThis.YTA || {};
   }
 
   function collectRelated(initialData, selfId) {
-    const results = initialData?.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults;
+    const results = initialData?.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults
+      || initialData?.contents?.singleColumnWatchNextResults?.results?.results?.contents;
     const ids = [];
     const walk = (node, depth) => {
       if (!node || typeof node !== 'object' || depth > 12) return;
       if (Array.isArray(node)) { node.forEach((n) => walk(n, depth + 1)); return; }
       if (node.compactVideoRenderer?.videoId) ids.push(node.compactVideoRenderer.videoId);
+      else if (node.videoWithContextRenderer?.videoId) ids.push(node.videoWithContextRenderer.videoId);
       else if (node.lockupViewModel?.contentId && /VIDEO/.test(node.lockupViewModel.contentType || 'VIDEO')) ids.push(node.lockupViewModel.contentId);
       else for (const v of Object.values(node)) walk(v, depth + 1);
     };
@@ -628,6 +686,7 @@ globalThis.YTA = globalThis.YTA || {};
     fetchTranscript,
     fetchVideoPage,
     extractJsonVar,
+    decodeJsString,
     pickCaptionTrack,
     segmentsToText,
     parseTimedText,

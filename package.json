@@ -1,6 +1,6 @@
 {
   "name": "yt-as-article",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Transform YouTube videos into readable articles",
   "scripts": {
     "build": "bun scripts/build.js all",

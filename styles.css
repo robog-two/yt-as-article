@@ -84,12 +84,30 @@
   text-align: left;
   hyphens: manual;
   -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 #yta-wrapper *,
 #yta-wrapper *::before,
 #yta-wrapper *::after {
   box-sizing: border-box;
+}
+
+/* m.youtube.com's global CSS targets bare elements (header { height: 48px }, clamped h1-h3) and would truncate the article. */
+#yta-wrapper header {
+  height: auto;
+}
+
+#yta-wrapper h1,
+#yta-wrapper h2,
+#yta-wrapper h3 {
+  display: block;
+  max-height: none;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  text-overflow: clip;
 }
 
 #yta-wrapper :focus-visible,
@@ -327,9 +345,23 @@ html.yta-active :focus-visible {
   font-size: var(--yta-fs-small);
 }
 
-/* Hide YouTube by default to prevent pop-in */
-ytd-app {
+/* Hide YouTube by default to prevent pop-in (ytm-app is the m.youtube.com root) */
+ytd-app,
+ytm-app {
   display: none;
+}
+
+/* Mobile keeps the player and transient UI (bottom sheets, mealbars, toasts) as body siblings of ytm-app */
+html.yta-active #player-container-id,
+html.yta-mobile.yta-active body > :not(#yta-wrapper):not(script):not(style):not(link):not(noscript) {
+  display: none !important;
+}
+
+/* Mobile YouTube locks scrolling on html/body; the overlay scrolls itself, so only the page behind must not move. */
+html.yta-mobile.yta-active,
+html.yta-mobile.yta-active body {
+  overflow: hidden;
+  height: 100%;
 }
 
 /* Browse page styling */

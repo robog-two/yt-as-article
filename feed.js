@@ -169,7 +169,7 @@ YTA.feed = (() => {
 
     return normalize({
       videoId: r.videoId,
-      title: textOf(r.title),
+      title: textOf(r.title) || textOf(r.headline),
       channel: textOf(byline),
       channelId: byline?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || findChannelId(r),
       publishedText: textOf(r.publishedTimeText),
@@ -189,7 +189,8 @@ YTA.feed = (() => {
     let token = '';
     if (!json || typeof json !== 'object') return { videos: out, token };
 
-    const tabs = json?.contents?.twoColumnBrowseResultsRenderer?.tabs;
+    const tabs = json?.contents?.twoColumnBrowseResultsRenderer?.tabs
+      || json?.contents?.singleColumnBrowseResultsRenderer?.tabs;
     const tab = tabs?.find(t => t.tabRenderer?.selected) || tabs?.[0];
     const root = tab?.tabRenderer?.content || json.onResponseReceivedActions || json.onResponseReceivedEndpoints || json;
 
@@ -203,7 +204,7 @@ YTA.feed = (() => {
       if (!node || typeof node !== 'object' || depth > 24) return;
       if (Array.isArray(node)) { node.forEach(n => walk(n, depth + 1)); return; }
       if (node.lockupViewModel) { add(fromLockup(node.lockupViewModel)); return; }
-      for (const key of ['gridVideoRenderer', 'videoRenderer']) {
+      for (const key of ['gridVideoRenderer', 'videoRenderer', 'videoWithContextRenderer', 'compactVideoRenderer']) {
         if (node[key]) { add(fromRenderer(node[key])); return; }
       }
       const tok = node.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
@@ -601,7 +602,8 @@ YTA.feed = (() => {
       if (apiKey && context) break;
     }
     if (!context) {
-      context = { client: { clientName: 'WEB', clientVersion: version || '2.20250101.00.00', hl: 'en' } };
+      const mobile = /^m\./.test(globalThis.location?.hostname || '');
+      context = { client: { clientName: mobile ? 'MWEB' : 'WEB', clientVersion: version || '2.20250101.00.00', hl: 'en' } };
     }
     return { apiKey, context };
   }
@@ -681,7 +683,7 @@ YTA.feed = (() => {
   return {
     parseRelativeTime, parseViewCount, parseDuration, extractVideos,
     scoreWithinChannels, interleave, selectFairly, groupIntoSections, composePage,
-    renderFrontPage, loadFrontPage,
+    renderFrontPage, loadFrontPage, readInnertubeConfig, authHeaders,
   };
 })();
 

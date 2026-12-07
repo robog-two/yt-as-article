@@ -58,6 +58,8 @@ See @.claude/skills/styling-system.md for typography hierarchy and spacing conve
 3. **Continuation token buried** — lives at `engagementPanels[0]...itemSectionRenderer.contents[*].continuationItemRenderer`
 4. **Silent thumbnail fails gracefully** — if maxresdefault.jpg 404s, img still loads (16:9 aspect-ratio reserves space)
 
+5. **Mobile site (m.youtube.com, Firefox Android)** — `ytInitialData` is a hex-escaped string literal (`'\x7b\x22...'`), root is `<ytm-app>`, rows are `videoWithContextRenderer` (`headline`, `shortViewCountText`), watch data lives in `singleColumnWatchNextResults`, and there is often no inline watch data after SPA navigation (fetched via /player + /next with the page's own client context). Use `YTA.transcript.extractJsonVar`; `yt-navigate-finish` is not reliable there, so content.js also polls the URL. Site CSS styles bare `header`/`h1-h3`; keep the resets in styles.css. Fixtures: tests/fixtures/mobile/.
+
 ## Data Extraction Patterns
 
 All external data comes from page JSON or YouTube Innertube API. See @.claude/skills/comment-extraction.md and @.claude/skills/transcript-processing.md for specifics.

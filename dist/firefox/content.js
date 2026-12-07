@@ -1,5 +1,18 @@
 let isEnabled = false;
+let lastAppliedHref = '';
+let sawYtNavigateFinish = false;
+
+// ytd-app on desktop, ytm-app on m.youtube.com. Mobile chrome outside ytm-app is hidden by styles.css.
+if (location.hostname === 'm.youtube.com') document.documentElement.classList.add('yta-mobile');
+
+function setYouTubeRootDisplay(value) {
+  for (const root of document.querySelectorAll('ytd-app, ytm-app')) root.style.display = value;
+}
+
 let transforming = false;
+
+// Set once the inline bridge proves unusable (page/extension CSP), so later calls skip straight to content-script fetch.
+let bridgeBlocked = false;
 
 function injectBridgeScript() {
   // Page-context fetches carry YouTube's own cookies/headers; content-script fetches do not always.
@@ -24,13 +37,19 @@ function injectBridgeScript() {
     script.remove();
   }
 
-  return function pageContextFetch(url, init) {
+  async function contentScriptFetch(url, init) {
+    const res = await fetch(url, init);
+    return { ok: res.ok, status: res.status, text: await res.text(), url: res.url };
+  }
+
+  function bridgeFetch(url, init) {
     return new Promise((resolve, reject) => {
       const id = 'yta' + Date.now() + '_' + Math.random().toString(36).slice(2);
       const timer = setTimeout(() => {
         document.removeEventListener('__yta_fetch_res', onRes);
+        bridgeBlocked = true;
         reject(new Error('page fetch timeout'));
-      }, 15000);
+      }, 4000);
       function onRes(event) {
         let msg;
         try { msg = JSON.parse(event.detail); } catch { return; }
@@ -43,74 +62,37 @@ function injectBridgeScript() {
       document.addEventListener('__yta_fetch_res', onRes);
       document.dispatchEvent(new CustomEvent('__yta_fetch_req', { detail: JSON.stringify({ id, url, init }) }));
     });
+  }
+
+  return async function pageContextFetch(url, init) {
+    await new Promise((r) => setTimeout(r, 0));
+    if (!bridgeBlocked) {
+      try { return await bridgeFetch(url, init); } catch (e) {
+        console.warn('[Bridge] page fetch failed, using content-script fetch:', e.message);
+      }
+    }
+    return contentScriptFetch(url, init);
   };
 }
 
-function extractYtInitialData() {
-  // Parse ytInitialData from script tags (content scripts can't access window.ytInitialData)
-  const scripts = document.querySelectorAll('script');
-  console.log('extractYtInitialData: found', scripts.length, 'scripts');
-
-  for (let idx = 0; idx < scripts.length; idx++) {
-    const script = scripts[idx];
+// Content scripts can't read window.ytInitialData, so parse it from the inline <script> text.
+// Handles both desktop (object literal) and mobile (hex-escaped string literal).
+function extractPageVar(varName) {
+  const transcriptApi = globalThis.YTA?.transcript;
+  if (!transcriptApi) return null;
+  for (const script of document.querySelectorAll('script')) {
     const text = script.textContent;
-
-    if (text.includes('var ytInitialData = ')) {
-      console.log('Found ytInitialData in script', idx, '- text length:', text.length);
-      try {
-        const start = text.indexOf('var ytInitialData = {');
-        if (start === -1) {
-          console.log('Could not find var ytInitialData = { marker');
-          continue;
-        }
-        const jsonStart = text.indexOf('{', start);
-        console.log('jsonStart at position:', jsonStart);
-
-        let braceCount = 0;
-        let jsonEnd = jsonStart;
-        let inString = false;
-        let escapeNext = false;
-
-        for (let i = jsonStart; i < text.length; i++) {
-          const char = text[i];
-          if (escapeNext) {
-            escapeNext = false;
-            continue;
-          }
-          if (char === '\\') {
-            escapeNext = true;
-            continue;
-          }
-          if (char === '"' && !escapeNext) {
-            inString = !inString;
-            continue;
-          }
-          if (!inString) {
-            if (char === '{') braceCount++;
-            else if (char === '}') {
-              braceCount--;
-              if (braceCount === 0) {
-                jsonEnd = i;
-                break;
-              }
-            }
-          }
-        }
-
-        const jsonString = text.substring(jsonStart, jsonEnd + 1);
-        console.log('Extracted JSON length:', jsonString.length, 'first 100 chars:', jsonString.substring(0, 100));
-        const parsed = JSON.parse(jsonString);
-        console.log('Successfully parsed ytInitialData');
-        return parsed;
-      } catch (e) {
-        console.error('Error parsing ytInitialData:', e.message);
-        continue;
-      }
-    }
+    if (!text || !text.includes(varName)) continue;
+    const parsed = transcriptApi.extractJsonVar(text, varName);
+    if (parsed) return parsed;
   }
-
-  console.warn('ytInitialData script tag not found');
   return null;
+}
+
+function extractYtInitialData() {
+  const data = extractPageVar('ytInitialData');
+  if (!data) console.warn('[Page] ytInitialData not found');
+  return data;
 }
 
 function getVideoId() {
@@ -173,7 +155,7 @@ function extractChapters(description) {
   return unique;
 }
 
-async function fetchTranscript(videoId) {
+async function fetchTranscript(videoId, watchData = {}) {
   if (!videoId) {
     console.warn('No video ID provided');
     return null;
@@ -186,23 +168,10 @@ async function fetchTranscript(videoId) {
   }
 
   try {
-    let playerResponse = null;
-    for (const script of document.querySelectorAll('script')) {
-      const text = script.textContent;
-      if (text && text.includes('ytInitialPlayerResponse')) {
-        playerResponse = transcriptApi.extractJsonVar(text, 'ytInitialPlayerResponse');
-        if (playerResponse) break;
-      }
-    }
-
-    // After SPA navigation the page's player response belongs to the first-loaded video.
-    const fresh = playerResponse?.videoDetails?.videoId === videoId;
-    if (!fresh) playerResponse = null;
-
     const transcript = await transcriptApi.fetchTranscript(videoId, {
       languages: [...(navigator.languages || [navigator.language || 'en'])],
-      playerResponse,
-      initialData: fresh ? extractYtInitialData() : null,
+      playerResponse: watchData.playerResponse || null,
+      initialData: watchData.initialData || null,
       pageContextFetch: injectBridgeScript()
     });
 
@@ -372,82 +341,22 @@ function getVideoTitle() {
   return document.title.replace(/ - YouTube$/, '').trim() || 'Untitled';
 }
 
-function getVideoDescription() {
-  // Extract description from ytInitialPlayerResponse JSON (already parsed for metadata)
-  // Path: ytInitialPlayerResponse.microformat.playerMicroformatRenderer.description
-
+function getVideoDescription(playerResponse) {
   try {
-    const scripts = document.querySelectorAll('script');
-    for (const script of scripts) {
-      const text = script.textContent;
-      if (text.includes('var ytInitialPlayerResponse = ')) {
-        const start = text.indexOf('var ytInitialPlayerResponse = {');
-        if (start === -1) continue;
-        const jsonStart = text.indexOf('{', start);
-        let braceCount = 0;
-        let jsonEnd = jsonStart;
-        let inString = false;
-        let escapeNext = false;
-
-        for (let i = jsonStart; i < text.length; i++) {
-          const char = text[i];
-          if (escapeNext) {
-            escapeNext = false;
-            continue;
-          }
-          if (char === '\\') {
-            escapeNext = true;
-            continue;
-          }
-          if (char === '"' && !escapeNext) {
-            inString = !inString;
-            continue;
-          }
-          if (!inString) {
-            if (char === '{') braceCount++;
-            else if (char === '}') {
-              braceCount--;
-              if (braceCount === 0) {
-                jsonEnd = i;
-                break;
-              }
-            }
-          }
-        }
-
-        const jsonString = text.substring(jsonStart, jsonEnd + 1);
-        const playerResponse = JSON.parse(jsonString);
-
-        // Try to get description from microformat (full description with chapters)
-        let description = playerResponse?.microformat?.playerMicroformatRenderer?.description;
-
-        // Description might be a string or an object with simpleText property
-        if (typeof description === 'object' && description !== null) {
-          description = description.simpleText || description.text || '';
-        }
-
-        if (description && typeof description === 'string') {
-          console.log('Found description from ytInitialPlayerResponse, length:', description.length);
-          return description;
-        }
-
-        // Fallback to short description
-        let shortDesc = playerResponse?.videoDetails?.shortDescription;
-        if (shortDesc && typeof shortDesc === 'object') {
-          shortDesc = shortDesc.simpleText || shortDesc.text || '';
-        }
-
-        if (shortDesc && typeof shortDesc === 'string') {
-          console.log('Found shortDescription from ytInitialPlayerResponse, length:', shortDesc.length);
-          return shortDesc;
-        }
-      }
+    let description = playerResponse?.microformat?.playerMicroformatRenderer?.description;
+    if (typeof description === 'object' && description !== null) {
+      description = description.simpleText || description.text || '';
     }
-  } catch (e) {
-    console.error('Error extracting description from ytInitialPlayerResponse:', e);
-  }
+    if (description && typeof description === 'string') return description;
 
-  console.log('Description not found in ytInitialPlayerResponse');
+    let shortDesc = playerResponse?.videoDetails?.shortDescription;
+    if (shortDesc && typeof shortDesc === 'object') {
+      shortDesc = shortDesc.simpleText || shortDesc.text || '';
+    }
+    if (shortDesc && typeof shortDesc === 'string') return shortDesc;
+  } catch (e) {
+    console.error('Error extracting description from player response:', e);
+  }
   return '';
 }
 
@@ -503,274 +412,110 @@ function extractCommentsFromFrameworkUpdates(ytInitialData) {
   }
 }
 
-async function fetchCommentsViaAPI(videoId, innertube_api_key) {
+function findDeep(node, pred, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 16) return undefined;
+  if (pred(node)) return node;
+  for (const child of Array.isArray(node) ? node : Object.values(node)) {
+    const hit = findDeep(child, pred, depth + 1);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
+// Desktop and mobile both expose the comments continuation inside the comments engagement panel;
+// older mobile layouts inline it in the watch-next results as a 'comment-item-section'.
+function findCommentsContinuationToken(data) {
+  const isContinuation = (n) => !!n.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+  const tokenFrom = (root) => findDeep(root, isContinuation)?.continuationItemRenderer.continuationEndpoint.continuationCommand.token || null;
+
+  const panel = (data?.engagementPanels || []).find(
+    (p) => p.engagementPanelSectionListRenderer?.panelIdentifier === 'engagement-panel-comments-section'
+      || p.engagementPanelSectionListRenderer?.targetId === 'engagement-panel-comments-section');
+  const fromPanel = tokenFrom(panel);
+  if (fromPanel) return fromPanel;
+
+  const watchResults = data?.contents?.twoColumnWatchNextResults?.results?.results?.contents
+    || data?.contents?.singleColumnWatchNextResults?.results?.results?.contents || [];
+  const commentSection = watchResults.find((i) => i.itemSectionRenderer?.sectionIdentifier === 'comment-item-section');
+  return tokenFrom(commentSection);
+}
+
+function commentsFromResponse(data) {
+  const fromFramework = extractCommentsFromFrameworkUpdates(data);
+  if (fromFramework?.length) return fromFramework;
+
+  const comments = [];
+  const actions = [...(data?.onResponseReceivedEndpoints || []), ...(data?.onResponseReceivedActions || [])];
+  for (const action of actions) {
+    // Desktop appends; mobile (MWEB) reloads the comments slot.
+    const items = action.appendContinuationItemsAction?.continuationItems
+      || action.reloadContinuationItemsCommand?.continuationItems || [];
+    for (const item of items) {
+      const c = item.commentThreadRenderer?.comment?.commentRenderer || item.commentRenderer;
+      if (!c) continue;
+      const author = textFromNode(c.authorName) || textFromNode(c.authorText) || 'Unknown';
+      const text = textFromNode(c.contentText);
+      if (text && hasMultipleSentences(text)) comments.push({ author, text, replies: [] });
+    }
+  }
+  return comments;
+}
+
+function innertubeConfig() {
+  return YTA.feed.readInnertubeConfig();
+}
+
+async function innertubePost(endpoint, body) {
+  const cfg = innertubeConfig();
+  const url = `${location.origin}/youtubei/v1/${endpoint}?prettyPrint=false${cfg.apiKey ? '&key=' + encodeURIComponent(cfg.apiKey) : ''}`;
+  const res = await injectBridgeScript()(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ context: cfg.context, ...body }),
+  });
+  if (!res.ok) throw new Error(`${endpoint} HTTP ${res.status}`);
+  return JSON.parse(res.text);
+}
+
+async function fetchCommentsViaAPI(initialData) {
   try {
-    console.log('[Comments] Starting Innertube API comment fetch for video:', videoId);
-    console.log('[Comments] Using INNERTUBE_API_KEY:', innertube_api_key ? 'yes' : 'no');
-
-    // Extract ytInitialData to get comment continuation token
-    const scripts = document.querySelectorAll('script');
-    let ytInitialData = null;
-
-    for (const script of scripts) {
-      const text = script.textContent;
-      if (text.includes('var ytInitialData = ')) {
-        const start = text.indexOf('var ytInitialData = {');
-        if (start === -1) continue;
-        const jsonStart = text.indexOf('{', start);
-
-        let braceCount = 0;
-        let jsonEnd = jsonStart;
-        let inString = false;
-        let escapeNext = false;
-
-        for (let i = jsonStart; i < text.length; i++) {
-          const char = text[i];
-          if (escapeNext) {
-            escapeNext = false;
-            continue;
-          }
-          if (char === '\\') {
-            escapeNext = true;
-            continue;
-          }
-          if (char === '"' && !escapeNext) {
-            inString = !inString;
-            continue;
-          }
-          if (!inString) {
-            if (char === '{') braceCount++;
-            else if (char === '}') {
-              braceCount--;
-              if (braceCount === 0) {
-                jsonEnd = i;
-                break;
-              }
-            }
-          }
-        }
-
-        const jsonString = text.substring(jsonStart, jsonEnd + 1);
-        ytInitialData = JSON.parse(jsonString);
-        break;
-      }
-    }
-
-    if (!ytInitialData) {
-      console.log('[Comments] Could not find ytInitialData');
-      return [];
-    }
-
-    console.log('[Comments] Found ytInitialData, searching for continuation token...');
-    console.log('[Comments] ytInitialData top-level keys:', Object.keys(ytInitialData).slice(0, 20));
-
-    // Find continuation token in secondaryContents or primary results
-    let continuationToken = null;
-
-    // Log the structure to understand it
-    if (ytInitialData.secondaryContents) {
-      console.log('[Comments] secondaryContents keys:', Object.keys(ytInitialData.secondaryContents));
-      if (ytInitialData.secondaryContents.secondaryResults) {
-        console.log('[Comments] secondaryResults keys:', Object.keys(ytInitialData.secondaryContents.secondaryResults));
-        if (ytInitialData.secondaryContents.secondaryResults.results) {
-          console.log('[Comments] Found results array with', ytInitialData.secondaryContents.secondaryResults.results.length, 'items');
-        }
-      }
-    }
-
-    // Try to find in secondaryContents (where comments usually are)
-    if (ytInitialData.secondaryContents?.secondaryResults?.results) {
-      console.log('[Comments] Checking secondaryContents.secondaryResults');
-      const results = ytInitialData.secondaryContents.secondaryResults.results;
-      console.log('[Comments] Found', results.length, 'items in results');
-      for (let i = 0; i < results.length; i++) {
-        const item = results[i];
-        console.log(`[Comments] Item ${i} type:`, Object.keys(item)[0]);
-        if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
-          continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
-          console.log('[Comments] Found token in secondaryContents');
-          break;
-        }
-      }
-    }
-
-    // Fallback: try twoColumnWatchNextResults
-    if (!continuationToken && ytInitialData.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults?.results) {
-      console.log('[Comments] Checking twoColumnWatchNextResults path');
-      const results = ytInitialData.contents.twoColumnWatchNextResults.secondaryResults.secondaryResults.results;
-      for (const item of results) {
-        if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
-          continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
-          console.log('[Comments] Found token in twoColumnWatchNextResults');
-          break;
-        }
-      }
-    }
-
-    // Debug: log the structure if token not found
-    if (!continuationToken) {
-      console.log('[Comments] Token not found via standard paths. Logging full structure...');
-      console.log('[Comments] Root keys:', Object.keys(ytInitialData).slice(0, 30));
-
-      // Try to find in engagementPanels (comments panel)
-      if (ytInitialData.engagementPanels) {
-        console.log('[Comments] Found engagementPanels with', ytInitialData.engagementPanels.length, 'panels');
-        for (let i = 0; i < ytInitialData.engagementPanels.length; i++) {
-          const panel = ytInitialData.engagementPanels[i];
-          const panelId = panel.engagementPanelSectionListRenderer?.panelIdentifier;
-          console.log(`[Comments] Panel ${i}: ${panelId}`);
-
-          // Found the comments panel!
-          if (panelId === 'engagement-panel-comments-section') {
-            console.log('[Comments] Found comments panel! Searching for continuation token...');
-            const panelContent = panel.engagementPanelSectionListRenderer?.content;
-            console.log('[Comments] Panel content keys:', panelContent ? Object.keys(panelContent) : 'none');
-
-            // The comments are in sectionListRenderer
-            if (panelContent?.sectionListRenderer?.contents) {
-              const contents = panelContent.sectionListRenderer.contents;
-              console.log('[Comments] Found', contents.length, 'items in sectionListRenderer');
-
-              for (let j = 0; j < contents.length; j++) {
-                const item = contents[j];
-                console.log(`[Comments] Item ${j} keys:`, Object.keys(item)[0]);
-
-                // Look for continuation item directly
-                if (item.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
-                  continuationToken = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
-                  console.log('[Comments] Found token in continuation item');
-                  break;
-                }
-
-                // Look inside itemSectionRenderer
-                if (item.itemSectionRenderer?.contents) {
-                  console.log('[Comments] Found itemSectionRenderer with', item.itemSectionRenderer.contents.length, 'contents');
-                  for (let k = 0; k < item.itemSectionRenderer.contents.length; k++) {
-                    const subItem = item.itemSectionRenderer.contents[k];
-                    console.log(`[Comments] SubItem ${k} type:`, Object.keys(subItem)[0]);
-
-                    // Look for continuation token in subitems
-                    if (subItem.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token) {
-                      continuationToken = subItem.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
-                      console.log('[Comments] Found token in itemSectionRenderer subitem');
-                      break;
-                    }
-                  }
-                  if (continuationToken) break;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Try to find ANY continuation token anywhere in the data
-      const fullStr = JSON.stringify(ytInitialData);
-      const tokenMatches = fullStr.match(/"token":"([^"]*continuation[^"]*?)"/g);
-      if (tokenMatches) {
-        console.log('[Comments] Found', tokenMatches.length, 'continuation tokens in data');
-        const firstToken = fullStr.match(/"token":"([^"]*continuation[^"]*?)"/);
-        if (firstToken && firstToken[1]) {
-          continuationToken = firstToken[1];
-          console.log('[Comments] Using first found token via text search');
-        }
-      }
-    }
-
-    if (!continuationToken) {
+    const token = findCommentsContinuationToken(initialData);
+    if (!token) {
       console.log('[Comments] Could not find continuation token');
       return [];
     }
-
-    console.log('[Comments] Found continuation token:', continuationToken.substring(0, 50) + '...');
-    console.log('[Comments] API Key available:', !!innertube_api_key);
-    console.log('[Comments] Making Innertube API call to /youtubei/v1/next');
-
-    // Fetch comments using the YouTube Innertube API (same as transcript)
-    const requestBody = {
-      context: {
-        client: {
-          clientName: 'WEB',
-          clientVersion: '2.20240101.08.00'
-        }
-      },
-      continuation: continuationToken
-    };
-
-    console.log('[Comments] Request body keys:', Object.keys(requestBody));
-
-    const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${innertube_api_key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody)
-    });
-
-    console.log('[Comments] API response status:', response.status);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[Comments] Failed to fetch comments, status:', response.status, 'response:', errorText.substring(0, 200));
-      return [];
-    }
-
-    const data = await response.json();
-    console.log('[Comments] API response received, parsing...');
-    console.log('[Comments] Response keys:', Object.keys(data).slice(0, 10));
-
-    const comments = [];
-
-    // Try to extract comments from frameworkUpdates (same as initial page)
-    const frameComments = extractCommentsFromFrameworkUpdates(data);
-    if (frameComments && frameComments.length > 0) {
-      console.log('[Comments] Found', frameComments.length, 'comments in API response frameworkUpdates');
-      return frameComments;
-    }
-
-    // Fallback: try onResponseReceivedEndpoints
-    const onResponseReceivedEndpoints = data.onResponseReceivedEndpoints || [];
-    console.log('[Comments] Found', onResponseReceivedEndpoints.length, 'response endpoints');
-
-    for (const endpoint of onResponseReceivedEndpoints) {
-      const items = endpoint.appendContinuationItemsAction?.continuationItems || [];
-      console.log('[Comments] Processing endpoint with', items.length, 'items');
-
-      for (const item of items) {
-        // Handle comment thread renderers
-        if (item.commentThreadRenderer) {
-          const threadComment = item.commentThreadRenderer.comment?.commentRenderer;
-          if (threadComment) {
-            const author = threadComment.authorName?.simpleText || 'Unknown';
-            const contentRuns = threadComment.contentText?.runs || [];
-            const text = contentRuns.map(r => r.text).join('');
-
-            console.log('[Comments] Found thread comment:', text.substring(0, 50) + '...');
-
-            if (text && hasMultipleSentences(text)) {
-              comments.push({ author, text, replies: [] });
-            }
-          }
-        }
-        // Handle regular comment renderers
-        else if (item.commentRenderer) {
-          const author = item.commentRenderer.authorName?.simpleText || 'Unknown';
-          const contentRuns = item.commentRenderer.contentText?.runs || [];
-          const text = contentRuns.map(r => r.text).join('');
-
-          console.log('[Comments] Found regular comment:', text.substring(0, 50) + '...');
-
-          if (text && hasMultipleSentences(text)) {
-            comments.push({ author, text, replies: [] });
-          }
-        }
-      }
-    }
-
+    // Must use the page's own client context: an MWEB token is rejected by a WEB context.
+    const data = await innertubePost('next', { continuation: token });
+    const comments = commentsFromResponse(data);
     console.log('[Comments] Total comments extracted via API:', comments.length);
-    return comments.length > 0 ? comments : [];
+    return comments;
   } catch (e) {
     console.error('[Comments] Error fetching comments via API:', e);
     return [];
   }
+}
+
+// After SPA navigation (always the case on mobile, which lands on a feed first) the inline page data
+// describes another page, so fall back to the same /player and /next calls the page would make.
+async function loadWatchData(videoId) {
+  let playerResponse = extractPageVar('ytInitialPlayerResponse');
+  let initialData = extractPageVar('ytInitialData');
+  const playerFresh = playerResponse?.videoDetails?.videoId === videoId;
+  const dataFresh = initialData?.currentVideoEndpoint?.watchEndpoint?.videoId === videoId;
+  if (!playerFresh) playerResponse = null;
+  if (!dataFresh) initialData = null;
+
+  if (videoId && (!playerFresh || !dataFresh)) {
+    const [player, next] = await Promise.all([
+      playerFresh ? null : innertubePost('player', { videoId }).catch((e) => { console.warn('[Watch] /player failed:', e.message); return null; }),
+      dataFresh ? null : innertubePost('next', { videoId }).catch((e) => { console.warn('[Watch] /next failed:', e.message); return null; }),
+    ]);
+    if (player?.videoDetails?.videoId === videoId) playerResponse = player;
+    if (next) initialData = next;
+    console.log('[Watch] page data stale; fetched player:', !!player, 'next:', !!next);
+  }
+  return { playerResponse, initialData };
 }
 
 function extractComments() {
@@ -1146,38 +891,29 @@ function createOverlay(publishDate) {
   return wrapper;
 }
 
-async function waitForPageData(maxWaitMs = 10000) {
-  const startTime = Date.now();
-
-  while (Date.now() - startTime < maxWaitMs) {
-    const scripts = document.querySelectorAll('script');
-    for (const script of scripts) {
-      if (script.textContent.includes('var ytInitialPlayerResponse = ')) {
-        console.log('Found ytInitialPlayerResponse, page data is ready');
-        return true;
-      }
-    }
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-
-  console.warn('Timeout waiting for page data, proceeding anyway');
-  return false;
-}
-
-async function waitForYtInitialData(maxWaitMs = 8000) {
+async function waitForScriptVar(varName, maxWaitMs, acceptNull) {
+  // Mobile non-watch pages assign `ytInitialPlayerResponse = null`; that is still "loaded".
+  const re = new RegExp('\\b' + varName + '\\s*=\\s*(?:[{\'"]' + (acceptNull ? '|null' : '') + ')');
   const startTime = Date.now();
   while (Date.now() - startTime < maxWaitMs) {
-    const scripts = document.querySelectorAll('script');
-    for (const script of scripts) {
-      if (script.textContent.includes('var ytInitialData = ')) {
-        console.log('Found ytInitialData, page data is ready');
+    for (const script of document.querySelectorAll('script')) {
+      if (re.test(script.textContent)) {
+        console.log('Found', varName, ', page data is ready');
         return true;
       }
     }
     await new Promise(r => setTimeout(r, 100));
   }
-  console.warn('Timeout waiting for ytInitialData, proceeding anyway');
+  console.warn('Timeout waiting for', varName, ', proceeding anyway');
   return false;
+}
+
+function waitForPageData(maxWaitMs = 10000) {
+  return waitForScriptVar('ytInitialPlayerResponse', maxWaitMs, true);
+}
+
+function waitForYtInitialData(maxWaitMs = 8000) {
+  return waitForScriptVar('ytInitialData', maxWaitMs, false);
 }
 
 function setCustomFavicon() {
@@ -1197,88 +933,68 @@ function setCustomFavicon() {
   console.log('Custom favicon set');
 }
 
+function textFromNode(node) {
+  if (!node) return '';
+  if (typeof node === 'string') return node;
+  if (typeof node.simpleText === 'string') return node.simpleText;
+  if (Array.isArray(node.runs)) return node.runs.map(r => r.text || '').join('');
+  return '';
+}
+
+// Desktop videoRenderer and mobile videoWithContextRenderer (MWEB) share one output shape.
+function searchVideoFromRenderer(v) {
+  const title = textFromNode(v.title) || textFromNode(v.headline);
+  if (!title || !v.videoId) return null;
+  const byline = v.ownerText || v.shortBylineText || v.longBylineText;
+  const excerpt = textFromNode(v.detailedMetadataSnippets?.[0]?.snippetText)
+    || textFromNode(v.descriptionSnippet);
+  return {
+    videoId: v.videoId,
+    title,
+    channel: byline?.runs?.[0]?.text || '',
+    excerpt: excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt,
+    viewCount: textFromNode(v.viewCountText) || textFromNode(v.shortViewCountText),
+    publishedTime: textFromNode(v.publishedTimeText),
+  };
+}
+
 function extractSearchVideos(ytInitialData) {
   const videos = [];
   if (!ytInitialData) return videos;
+  const LIMIT = 10;
+
+  const addRenderer = (r) => {
+    if (!r || videos.length >= LIMIT) return;
+    const video = searchVideoFromRenderer(r);
+    if (video) videos.push(video);
+  };
 
   try {
-    const primaryContents = ytInitialData?.contents?.twoColumnSearchResultsRenderer?.primaryContents;
+    const contents = ytInitialData?.contents;
+    // Mobile puts sectionListRenderer directly under contents; desktop nests it under twoColumnSearchResultsRenderer.
+    const primaryContents = contents?.twoColumnSearchResultsRenderer?.primaryContents;
+    const sections = primaryContents?.sectionListRenderer?.contents
+      || contents?.sectionListRenderer?.contents
+      || contents?.singleColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents
+      || [];
 
-    // Standard path: sectionListRenderer
-    const sections = primaryContents?.sectionListRenderer?.contents || [];
     for (const section of sections) {
       for (const item of (section.itemSectionRenderer?.contents || [])) {
-        if (item.videoRenderer) {
-          const v = item.videoRenderer;
-          const title = v.title?.runs?.map(r => r.text).join('') || '';
-          const channel = v.ownerText?.runs?.[0]?.text || '';
-          const excerpt = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map(r => r.text).join('') || '';
-          const truncated = excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt;
+        addRenderer(item.videoRenderer || item.videoWithContextRenderer);
 
-          if (title && v.videoId) {
-            videos.push({
-              videoId: v.videoId,
-              title: title,
-              channel: channel,
-              excerpt: truncated,
-              viewCount: v.viewCountText?.simpleText || '',
-              publishedTime: v.publishedTimeText?.simpleText || '',
-            });
-          }
-          if (videos.length >= 10) break;
-        }
-
-        // Check shelf items
-        if (item.shelfRenderer && videos.length < 10) {
+        if (item.shelfRenderer) {
           for (const si of (item.shelfRenderer?.content?.verticalListRenderer?.items || [])) {
-            if (si.videoRenderer) {
-              const v = si.videoRenderer;
-              const title = v.title?.runs?.map(r => r.text).join('') || '';
-              const channel = v.ownerText?.runs?.[0]?.text || '';
-              const excerpt = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map(r => r.text).join('') || '';
-              const truncated = excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt;
-
-              if (title && v.videoId) {
-                videos.push({
-                  videoId: v.videoId,
-                  title: title,
-                  channel: channel,
-                  excerpt: truncated,
-                  viewCount: v.viewCountText?.simpleText || '',
-                  publishedTime: v.publishedTimeText?.simpleText || '',
-                });
-              }
-              if (videos.length >= 10) break;
-            }
+            addRenderer(si.videoRenderer || si.videoWithContextRenderer);
           }
         }
-        if (videos.length >= 10) break;
+        if (videos.length >= LIMIT) break;
       }
-      if (videos.length >= 10) break;
+      if (videos.length >= LIMIT) break;
     }
 
-    // Fallback: richGridRenderer
     if (videos.length === 0) {
       for (const item of (primaryContents?.richGridRenderer?.contents || [])) {
-        const v = item.richItemRenderer?.content?.videoRenderer;
-        if (v) {
-          const title = v.title?.runs?.map(r => r.text).join('') || '';
-          const channel = v.ownerText?.runs?.[0]?.text || '';
-          const excerpt = v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map(r => r.text).join('') || '';
-          const truncated = excerpt.length > 200 ? excerpt.substring(0, 197) + '…' : excerpt;
-
-          if (title && v.videoId) {
-            videos.push({
-              videoId: v.videoId,
-              title: title,
-              channel: channel,
-              excerpt: truncated,
-              viewCount: v.viewCountText?.simpleText || '',
-              publishedTime: v.publishedTimeText?.simpleText || '',
-            });
-          }
-          if (videos.length >= 10) break;
-        }
+        addRenderer(item.richItemRenderer?.content?.videoRenderer || item.richItemRenderer?.content?.videoWithContextRenderer);
       }
     }
   } catch (e) {
@@ -1500,10 +1216,7 @@ async function transformSearchPage() {
     const videos = extractSearchVideos(data);
     const searchQuery = new URLSearchParams(window.location.search).get('search_query') || 'Results';
 
-    const ytdApp = document.querySelector('ytd-app');
-    if (ytdApp) {
-      ytdApp.style.display = 'none';
-    }
+    setYouTubeRootDisplay('none');
 
     const existing = document.getElementById('yta-wrapper');
     if (existing) existing.remove();
@@ -1545,10 +1258,7 @@ async function transformSubscriptionsPage() {
 
     const videos = extractSubscriptionsVideos(data);
 
-    const ytdApp = document.querySelector('ytd-app');
-    if (ytdApp) {
-      ytdApp.style.display = 'none';
-    }
+    setYouTubeRootDisplay('none');
 
     const existing = document.getElementById('yta-wrapper');
     if (existing) existing.remove();
@@ -1595,144 +1305,25 @@ async function transformWatchPage() {
 
   // Prepare data while YouTube UI is still visible
   let title = getVideoTitle();
-  const description = getVideoDescription();
   const videoId = getVideoId();
+  const watchData = await loadWatchData(videoId);
+  const description = getVideoDescription(watchData.playerResponse);
 
-  // Get INNERTUBE_API_KEY for fetching comments (same one used for transcript)
-  let innertube_api_key = null;
-  const apiKeyMatch = document.documentElement.innerHTML.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
-  if (apiKeyMatch) {
-    innertube_api_key = apiKeyMatch[1];
-    console.log('[Comments] Found INNERTUBE_API_KEY for comments fetch');
-  }
-
-  // Try to extract comments from ytInitialData first (they're often pre-loaded in frameworkUpdates)
-  let comments = [];
-  try {
-    const scripts = document.querySelectorAll('script');
-    for (const script of scripts) {
-      const text = script.textContent;
-      if (text.includes('var ytInitialData = ')) {
-        const start = text.indexOf('var ytInitialData = {');
-        if (start === -1) continue;
-        const jsonStart = text.indexOf('{', start);
-
-        let braceCount = 0;
-        let jsonEnd = jsonStart;
-        let inString = false;
-        let escapeNext = false;
-
-        for (let i = jsonStart; i < text.length; i++) {
-          const char = text[i];
-          if (escapeNext) {
-            escapeNext = false;
-            continue;
-          }
-          if (char === '\\') {
-            escapeNext = true;
-            continue;
-          }
-          if (char === '"' && !escapeNext) {
-            inString = !inString;
-            continue;
-          }
-          if (!inString) {
-            if (char === '{') braceCount++;
-            else if (char === '}') {
-              braceCount--;
-              if (braceCount === 0) {
-                jsonEnd = i;
-                break;
-              }
-            }
-          }
-        }
-
-        const jsonString = text.substring(jsonStart, jsonEnd + 1);
-        const ytInitialData = JSON.parse(jsonString);
-        const frameComments = extractCommentsFromFrameworkUpdates(ytInitialData);
-        if (frameComments) {
-          comments = frameComments;
-          console.log('[Comments] Loaded comments from frameworkUpdates');
-          break;
-        }
-      }
-    }
-  } catch (e) {
-    console.error('[Comments] Error extracting from frameworkUpdates:', e);
-  }
-
-  // If no comments found via frameworkUpdates, try Innertube API (fallback)
-  if (comments.length === 0 && innertube_api_key && videoId) {
+  // Comments are often pre-loaded in frameworkUpdates; otherwise follow the continuation via Innertube.
+  let comments = extractCommentsFromFrameworkUpdates(watchData.initialData || {}) || [];
+  if (comments.length === 0 && videoId && watchData.initialData) {
     console.log('[Comments] No comments in frameworkUpdates, trying Innertube API...');
-    const apiComments = await fetchCommentsViaAPI(videoId, innertube_api_key);
-    if (apiComments && apiComments.length > 0) {
-      comments = apiComments;
-    }
+    comments = await fetchCommentsViaAPI(watchData.initialData);
   }
 
   console.log('Basic data extracted: title =', title, ', description length =', description?.length, ', comments =', comments?.length);
 
-  // Get video metadata from ytInitialPlayerResponse script tag
-  let videoMetadata = {
-    title: null,
-    author: 'Unknown',
-    viewCount: null,
-    publishDate: null,
+  const videoMetadata = {
+    title: watchData.playerResponse?.videoDetails?.title || null,
+    author: watchData.playerResponse?.videoDetails?.author || 'Unknown',
+    viewCount: watchData.playerResponse?.videoDetails?.viewCount || null,
+    publishDate: watchData.playerResponse?.microformat?.playerMicroformatRenderer?.publishDate || null,
   };
-
-  try {
-    const scripts = document.querySelectorAll('script');
-    for (const script of scripts) {
-      const text = script.textContent;
-      if (text.includes('var ytInitialPlayerResponse = ')) {
-        const start = text.indexOf('var ytInitialPlayerResponse = {');
-        if (start === -1) continue;
-        const jsonStart = text.indexOf('{', start);
-        let braceCount = 0;
-        let jsonEnd = jsonStart;
-        let inString = false;
-        let escapeNext = false;
-
-        for (let i = jsonStart; i < text.length; i++) {
-          const char = text[i];
-          if (escapeNext) {
-            escapeNext = false;
-            continue;
-          }
-          if (char === '\\') {
-            escapeNext = true;
-            continue;
-          }
-          if (char === '"' && !escapeNext) {
-            inString = !inString;
-            continue;
-          }
-          if (!inString) {
-            if (char === '{') braceCount++;
-            else if (char === '}') {
-              braceCount--;
-              if (braceCount === 0) {
-                jsonEnd = i;
-                break;
-              }
-            }
-          }
-        }
-
-        const jsonString = text.substring(jsonStart, jsonEnd + 1);
-        const playerResponse = JSON.parse(jsonString);
-        videoMetadata.title = playerResponse?.videoDetails?.title;
-        videoMetadata.author = playerResponse?.videoDetails?.author || 'Unknown';
-        videoMetadata.viewCount = playerResponse?.videoDetails?.viewCount;
-        videoMetadata.publishDate =
-          playerResponse?.microformat?.playerMicroformatRenderer?.publishDate;
-        break;
-      }
-    }
-  } catch (e) {
-    console.error('Error extracting video metadata:', e);
-  }
 
   // Use metadata title if available (it's cleaner than document.title which includes notification counts)
   if (videoMetadata.title) {
@@ -1752,7 +1343,7 @@ async function transformWatchPage() {
     const videoId = getVideoId();
     if (videoId) {
       console.log('Fetching transcript for video:', videoId);
-      transcriptData = await fetchTranscript(videoId);
+      transcriptData = await fetchTranscript(videoId, watchData);
       if (transcriptData) {
         console.log('Formatting transcript...');
         transcriptParagraphs = formatTranscriptAsArticle(transcriptData, chapters);
@@ -1772,14 +1363,12 @@ async function transformWatchPage() {
   try {
     const segs = transcriptData?.segments || [];
     transcriptText = globalThis.YTA?.transcript?.segmentsToText?.(segs) || segs.map((s) => s.text).join(' ');
-    const initialData = extractYtInitialData();
-    // After SPA navigation the inline ytInitialData still describes the first-loaded video, so its related list is wrong.
-    const initialDataVideoId = initialData?.currentVideoEndpoint?.watchEndpoint?.videoId;
-    if (initialDataVideoId === videoId) {
+    const initialData = watchData.initialData;
+    if (initialData) {
       relatedVideos = YTA.related.extractRelatedVideos(initialData).filter((v) => v.videoId !== videoId);
       YTA.related.queueRelated(relatedVideos);
     } else {
-      console.log('[Related] page data is stale after SPA navigation; using cached articles only');
+      console.log('[Related] no fresh page data; using cached articles only');
     }
     if (videoId && title) {
       YTA.related.cacheViewed({
@@ -1802,10 +1391,7 @@ async function transformWatchPage() {
   }
 
   // NOW hide YouTube and show article
-  const ytdApp = document.querySelector('ytd-app');
-  if (ytdApp) {
-    ytdApp.style.display = 'none';
-  }
+  setYouTubeRootDisplay('none');
 
   // Remove old overlay if present
   const existing = document.getElementById('yta-wrapper');
@@ -1860,10 +1446,8 @@ function undoTransform() {
   if (wrapper) wrapper.remove();
 
   // Restore YouTube app shell
-  const ytdApp = document.querySelector('ytd-app');
-  if (ytdApp) {
-    ytdApp.style.display = 'block';
-  }
+  document.documentElement.classList.remove('yta-active');
+  setYouTubeRootDisplay('block');
 
   // Restore default YouTube favicon and title
   const link = document.querySelector("link[rel*='icon']");
@@ -1914,12 +1498,32 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 // Listen for YouTube SPA navigation
-document.addEventListener('yt-navigate-finish', async () => {
+async function onNavigated() {
+  lastAppliedHref = location.href;
   await applyTransform();
+}
+
+document.addEventListener('yt-navigate-finish', () => {
+  sawYtNavigateFinish = true;
+  onNavigated();
 });
+document.addEventListener('state-navigateend', () => {
+  if (location.href !== lastAppliedHref) onNavigated();
+});
+window.addEventListener('popstate', () => {
+  setTimeout(() => { if (location.href !== lastAppliedHref && !sawYtNavigateFinish) onNavigated(); }, 300);
+});
+
+// m.youtube.com does not reliably emit yt-navigate-finish, so watch the URL. Disabled once the
+// desktop event has been seen so desktop never runs the transform twice per navigation.
+setInterval(() => {
+  if (sawYtNavigateFinish || transforming || !lastAppliedHref) return;
+  if (location.href !== lastAppliedHref) onNavigated();
+}, 500);
 
 // Initial load
 chrome.runtime.sendMessage({ action: 'getState' }, (response) => {
   isEnabled = response.enabled;
+  lastAppliedHref = location.href;
   applyTransform();
 });

@@ -22,6 +22,16 @@ YTA.related = (() => {
     };
   }
 
+  // m.youtube.com (MWEB) renders related and search rows as videoWithContextRenderer.
+  function fromWithContext(r) {
+    return {
+      videoId: r.videoId,
+      title: text(r.headline || r.title).trim(),
+      channel: text(r.shortBylineText || r.longBylineText || r.ownerText).trim(),
+      publishedText: text(r.publishedTimeText).trim(),
+    };
+  }
+
   function fromLockup(l) {
     if (l.contentType && l.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO') return null;
     const meta = l.metadata?.lockupMetadataViewModel;
@@ -43,6 +53,7 @@ YTA.related = (() => {
     for (const item of items || []) {
       if (!item || typeof item !== 'object') continue;
       if (item.compactVideoRenderer) out.push(fromCompact(item.compactVideoRenderer));
+      else if (item.videoWithContextRenderer) out.push(fromWithContext(item.videoWithContextRenderer));
       else if (item.lockupViewModel) out.push(fromLockup(item.lockupViewModel));
       else if (item.itemSectionRenderer) collect(item.itemSectionRenderer.contents, out);
       else if (item.compactAutoplayRenderer) collect(item.compactAutoplayRenderer.contents, out);
@@ -50,7 +61,8 @@ YTA.related = (() => {
   }
 
   function extractRelatedVideos(ytInitialData) {
-    const results = ytInitialData?.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults?.results;
+    const results = ytInitialData?.contents?.twoColumnWatchNextResults?.secondaryResults?.secondaryResults?.results
+      || ytInitialData?.contents?.singleColumnWatchNextResults?.results?.results?.contents;
     const raw = [];
     try {
       collect(results, raw);
