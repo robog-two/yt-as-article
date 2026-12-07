@@ -223,6 +223,16 @@ function formatTranscriptAsArticle(transcriptData, chapters = []) {
     return null;
   }
 
+  const paragraphsApi = globalThis.YTA?.paragraphs;
+  if (paragraphsApi?.segment) {
+    try {
+      const sections = paragraphsApi.segment(transcriptData.segments, { chapters });
+      if (sections.length > 0) return sections;
+    } catch (e) {
+      console.error('[Paragraphs] Segmentation failed, using silence-gap fallback:', e);
+    }
+  }
+
   // Build a map of segment index to chapter (for segments that start a chapter)
   const chaptersBySegmentIndex = new Map();
 
