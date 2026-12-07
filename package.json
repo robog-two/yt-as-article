@@ -8,7 +8,8 @@
     "build:firefox": "bun scripts/build.js firefox",
     "lint:firefox": "bunx web-ext lint -s dist/firefox",
     "package:firefox": "bun run build:firefox && bun run lint:firefox && bunx web-ext build -s dist/firefox -a dist --overwrite-dest --filename \"yt-as-article-firefox-{version}.zip\"",
-    "test": "bun test tests/"
+    "test": "bun test tests/",
+    "release": "bun run package:firefox"
   },
   "author": "",
   "license": "MIT",

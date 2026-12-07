@@ -10,6 +10,7 @@ bun run build:chrome       # chrome only
 bun run build:firefox      # firefox only
 bun run lint:firefox       # web-ext lint on dist/firefox
 bun run package:firefox    # build + lint + dist/yt-as-article-firefox-<version>.zip (AMO upload)
+bun release                # alias for package:firefox (note: `bun build` is bun's bundler, not our script)
 bun test tests/            # unit tests
 ```
 

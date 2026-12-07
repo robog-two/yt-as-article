@@ -101,7 +101,7 @@ All values can be customized by editing `styles.css`.
 
 ```bash
 bun install
-bun run package:firefox
+bun release              # same as: bun run package:firefox
 ```
 
 This cleans and rebuilds `dist/firefox/`, runs `web-ext lint` (must report 0 errors), and writes `dist/yt-as-article-firefox-<version>.zip`. Bump the version in `manifest.json`, `manifest.firefox.json` and `package.json` first (the build fails if they disagree, and AMO needs a higher version than the published one). Keep the gecko id `yt-as-article@robog.net`.
