@@ -1,0 +1,322 @@
+{
+ "contents": {
+  "twoColumnWatchNextResults": {
+   "secondaryResults": {
+    "secondaryResults": {
+     "results": [
+      {
+       "itemSectionRenderer": {
+        "contents": [
+         {
+          "lockupViewModel": {
+           "contentId": "zpzdgmqIHOQ",
+           "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+           "metadata": {
+            "lockupMetadataViewModel": {
+             "title": {
+              "content": "Madonna - La Isla Bonita (Official Video)"
+             },
+             "metadata": {
+              "contentMetadataViewModel": {
+               "metadataRows": [
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "Madonna"
+                   }
+                  }
+                 ]
+                },
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "1.2B"
+                   }
+                  },
+                  {
+                   "text": {
+                    "content": "17y ago"
+                   }
+                  }
+                 ]
+                }
+               ]
+              }
+             }
+            }
+           }
+          }
+         },
+         {
+          "lockupViewModel": {
+           "contentId": "LjmOX9jGoR4",
+           "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+           "metadata": {
+            "lockupMetadataViewModel": {
+             "title": {
+              "content": "Rick Astley - Raindrops (Official Video)"
+             },
+             "metadata": {
+              "contentMetadataViewModel": {
+               "metadataRows": [
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "Rick Astley"
+                   }
+                  }
+                 ]
+                },
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "151K"
+                   }
+                  },
+                  {
+                   "text": {
+                    "content": "7mo ago"
+                   }
+                  }
+                 ]
+                }
+               ]
+              }
+             }
+            }
+           }
+          }
+         },
+         {
+          "lockupViewModel": {
+           "contentId": "PLI1eZxkdpoNHbYGOBVqFDq2XEKDC91YP2",
+           "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+           "metadata": {
+            "lockupMetadataViewModel": {
+             "title": {
+              "content": "80s"
+             },
+             "metadata": {
+              "contentMetadataViewModel": {
+               "metadataRows": [
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "Paulo Cabral",
+                    "commandRuns": [
+                     {
+                      "startIndex": 0,
+                      "length": 12,
+                      "onTap": {
+                       "innertubeCommand": {
+                        "clickTrackingParams": "CLgBENLEDBgFIhMIjpiskZPCmAMVTqIKCB0nfBi6MgdyZWxsaXN0ygEEq6MH9w==",
+                        "commandMetadata": {
+                         "webCommandMetadata": {
+                          "url": "/@paulocabral5863",
+                          "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                          "rootVe": 3611,
+                          "apiUrl": "/youtubei/v1/browse"
+                         }
+                        },
+                        "browseEndpoint": {
+                         "browseId": "UC8RuFtPQLxMwOLqh4unCGkA",
+                         "canonicalBaseUrl": "/@paulocabral5863"
+                        }
+                       }
+                      }
+                     }
+                    ],
+                    "styleRuns": [
+                     {
+                      "startIndex": 0,
+                      "length": 12,
+                      "weightLabel": "FONT_WEIGHT_NORMAL"
+                     }
+                    ]
+                   }
+                  },
+                  {
+                   "text": {
+                    "content": "Playlist",
+                    "commandRuns": [
+                     {
+                      "startIndex": 0,
+                      "length": 8,
+                      "onTap": {
+                       "innertubeCommand": {
+                        "clickTrackingParams": "CLgBENLEDBgFIhMIjpiskZPCmAMVTqIKCB0nfBi6MgdyZWxsaXN0ygEEq6MH9w==",
+                        "commandMetadata": {
+                         "webCommandMetadata": {
+                          "url": "/@paulocabral5863",
+                          "webPageType": "WEB_PAGE_TYPE_CHANNEL",
+                          "rootVe": 3611,
+                          "apiUrl": "/youtubei/v1/browse"
+                         }
+                        },
+                        "browseEndpoint": {
+                         "browseId": "UC8RuFtPQLxMwOLqh4unCGkA",
+                         "canonicalBaseUrl": "/@paulocabral5863"
+                        }
+                       }
+                      }
+                     }
+                    ],
+                    "styleRuns": [
+                     {
+                      "startIndex": 0,
+                      "length": 8,
+                      "weightLabel": "FONT_WEIGHT_NORMAL"
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                },
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "View full playlist",
+                    "commandRuns": [
+                     {
+                      "startIndex": 0,
+                      "length": 18,
+                      "onTap": {
+                       "innertubeCommand": {
+                        "clickTrackingParams": "CLgBENLEDBgFIhMIjpiskZPCmAMVTqIKCB0nfBi6MgdyZWxsaXN0ygEEq6MH9w==",
+                        "commandMetadata": {
+                         "webCommandMetadata": {
+                          "url": "/playlist?list=PLI1eZxkdpoNHbYGOBVqFDq2XEKDC91YP2",
+                          "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                          "rootVe": 5754,
+                          "apiUrl": "/youtubei/v1/browse"
+                         }
+                        },
+                        "browseEndpoint": {
+                         "browseId": "VLPLI1eZxkdpoNHbYGOBVqFDq2XEKDC91YP2"
+                        }
+                       }
+                      }
+                     }
+                    ],
+                    "styleRuns": [
+                     {
+                      "startIndex": 0,
+                      "length": 18,
+                      "weightLabel": "FONT_WEIGHT_MEDIUM"
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                }
+               ]
+              }
+             }
+            }
+           }
+          }
+         },
+         {
+          "lockupViewModel": {
+           "contentId": "xl2ezRtFV5Q",
+           "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+           "metadata": {
+            "lockupMetadataViewModel": {
+             "title": {
+              "content": "Top Christmas Songs of All Time 🎄 Best Christmas Music Playlist 🎅 Merry Christmas 2026"
+             },
+             "metadata": {
+              "contentMetadataViewModel": {
+               "metadataRows": [
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "Top Christmas Songs & Carols"
+                   }
+                  }
+                 ]
+                },
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "2.4K"
+                   }
+                  },
+                  {
+                   "text": {
+                    "content": "6d ago"
+                   }
+                  }
+                 ]
+                }
+               ]
+              }
+             }
+            }
+           }
+          }
+         },
+         {
+          "lockupViewModel": {
+           "contentId": "btPJPFnesV4",
+           "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+           "metadata": {
+            "lockupMetadataViewModel": {
+             "title": {
+              "content": "Survivor - Eye Of The Tiger (Official HD Video)"
+             },
+             "metadata": {
+              "contentMetadataViewModel": {
+               "metadataRows": [
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "Survivor Band"
+                   }
+                  }
+                 ]
+                },
+                {
+                 "metadataParts": [
+                  {
+                   "text": {
+                    "content": "1.2B"
+                   }
+                  },
+                  {
+                   "text": {
+                    "content": "17y ago"
+                   }
+                  }
+                 ]
+                }
+               ]
+              }
+             }
+            }
+           }
+          }
+         },
+         {
+          "continuationItemRenderer": {
+           "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

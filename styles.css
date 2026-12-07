@@ -502,3 +502,89 @@ html.yta-active a:visited,
 .yta-search-input::placeholder {
   color: var(--yta-text);
 }
+
+/* ===== Further reading (related.js) ===== */
+.yta-further {
+  margin: 3rem 0 0 0;
+  min-height: 16rem;
+}
+
+.yta-further[data-state="ready"] {
+  min-height: 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--yta-accent);
+}
+
+.yta-further[hidden] {
+  display: none;
+}
+
+#yta-article .yta-further-label {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--yta-accent);
+  margin: 0 0 0.5rem 0;
+  padding: 0;
+  border: none;
+  font-family: var(--yta-font);
+}
+
+.yta-further-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.yta-further-item {
+  margin: 0;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid rgba(139, 69, 19, 0.25);
+}
+
+.yta-further-item:last-child {
+  border-bottom: none;
+}
+
+.yta-further-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--yta-accent);
+  margin-bottom: 0.35rem;
+}
+
+#yta-article .yta-further-headline {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0 0 0.4rem 0;
+  padding: 0;
+  border: none;
+  font-family: var(--yta-font);
+}
+
+#yta-wrapper .yta-further-headline a,
+#yta-wrapper .yta-further-headline a:visited {
+  color: var(--yta-text);
+  text-decoration: none;
+}
+
+#yta-wrapper .yta-further-headline a:hover {
+  color: var(--yta-accent);
+  text-decoration: underline;
+}
+
+.yta-further-byline {
+  font-size: 14px;
+  color: var(--yta-accent);
+  font-weight: 500;
+}
+
+@media (max-width: 600px) {
+  #yta-article .yta-further-headline {
+    font-size: 1.2rem;
+  }
+}
