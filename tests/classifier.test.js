@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const C = require('../classifier.js');
 
 const CASES = [
@@ -235,4 +237,120 @@ test('makeSnippet strips ASR filler and handles junk-only input', () => {
 test('runs without DOM globals', () => {
   assert.strictEqual(typeof document, 'undefined');
   assert.strictEqual(typeof globalThis.YTA.classifier.classify, 'function');
+});
+
+const FIXTURE_DIR = path.join(__dirname, 'fixtures', 'classifier');
+const FIXTURES = fs.readdirSync(FIXTURE_DIR).filter((f) => f.endsWith('.json')).sort()
+  .map((f) => ({ file: f, ...JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')) }));
+
+test('fixtures: excerpts are small and cover real and synthetic cases', () => {
+  assert.ok(FIXTURES.length >= 8);
+  for (const f of FIXTURES) assert.ok(f.transcript.length <= 1500, `${f.file} ${f.transcript.length}`);
+});
+
+test('fixtures: title + transcript excerpt lands in an acceptable category', () => {
+  for (const f of FIXTURES) {
+    const r = C.classify({ title: f.title, description: f.description, channel: f.channel, transcriptText: f.transcript });
+    assert.ok([f.expected, ...f.acceptable].includes(r.category), `${f.file}: ${r.category}`);
+  }
+});
+
+test('fixtures: transcript alone is not misread as personal essay or comedy', () => {
+  for (const f of FIXTURES) {
+    if (f.expected === 'personal-essay') continue;
+    const r = C.classify({ title: '', transcriptText: f.transcript });
+    assert.ok(!['personal-essay', 'opinion', 'comedy'].includes(r.category), `${f.file}: ${r.category}`);
+  }
+});
+
+function pseudoNarration(topical, words) {
+  let seed = 12345;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const filler = ['i', 'my', 'we', 'honestly', 'remember', 'feel', 'i learned', 'my story', 'i think', 'i love', 'i find', 'my favorite'];
+  const syll = ['ka', 'to', 'mi', 'ra', 'ne', 'lo', 'su', 'pe', 'vi', 'da'];
+  const out = [];
+  for (let i = 0; i < words; i++) {
+    const x = rnd();
+    if (x < 0.1) out.push(topical[(rnd() * topical.length) | 0]);
+    else if (x < 0.35) out.push(filler[(rnd() * filler.length) | 0]);
+    else out.push(syll[(rnd() * 10) | 0] + syll[(rnd() * 10) | 0] + syll[(rnd() * 10) | 0] + syll[(rnd() * 10) | 0]);
+  }
+  return out.join(' ');
+}
+
+test('long first-person transcript does not turn a technical video into a personal essay', () => {
+  const text = pseudoNarration(['neurons', 'layer', 'weights', 'gradient', 'network', 'learning', 'activation', 'training', 'dataset'], 12000);
+  assert.ok(text.length > 40000);
+  for (const title of ['But what is a neural network?', '']) {
+    const r = C.classify({ title, transcriptText: text });
+    assert.ok(['technology', 'science'].includes(r.category), `${title}: ${r.category}`);
+  }
+  const f = FIXTURES.find((x) => x.file === 'synthetic_neural_network.json');
+  assert.ok(['technology', 'science'].includes(C.classify({ title: f.title, transcriptText: f.transcript }).category));
+});
+
+test('personal essay still comes from title cues despite a neutral transcript', () => {
+  const text = pseudoNarration(['mother', 'family', 'remember'], 3000);
+  assert.strictEqual(C.classify({ title: 'Why I Quit My Job and Moved Abroad: My Story', transcriptText: text }).category, 'personal-essay');
+});
+
+test('lyrics with topical words are classified as music, not gaming', () => {
+  const f = FIXTURES.find((x) => x.file === 'synthetic_lyrics.json');
+  assert.doesNotMatch(f.title, /lyrics|song|music/i);
+  assert.strictEqual(C.classify({ title: f.title, transcriptText: f.transcript }).category, 'music');
+  assert.strictEqual(C.classify({ title: '', transcriptText: f.transcript }).category, 'music');
+  const plain = 'we play the game together and the game is fun to play. '.repeat(3);
+  assert.strictEqual(C.classify({ title: '', transcriptText: 'we walk and we run. ' + plain.repeat(8) }).category, 'music');
+});
+
+test('ordinary speech with repeated phrases is not treated as lyrics', () => {
+  const f = FIXTURES.find((x) => x.file === 'minecraft_lets_play.json');
+  assert.strictEqual(C.classify({ title: f.title, transcriptText: f.transcript }).category, 'gaming');
+});
+
+test('classify is fast on a 60k-character transcript', () => {
+  const text = pseudoNarration(['game', 'recipe', 'planet', 'engine'], 11000).slice(0, 60000);
+  C.classify({ title: 'warmup', transcriptText: text });
+  const t0 = process.hrtime.bigint();
+  for (let i = 0; i < 5; i++) C.classify({ title: 'x', transcriptText: text });
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 5;
+  assert.ok(ms < 100, `${ms}ms`);
+});
+
+test('makeSnippet returns prose for long transcripts without sentence terminators', () => {
+  const body = pseudoNarration(['neurons', 'layer', 'weights'], 3000);
+  const withAd = body.slice(0, 600) + ' thanks to my patreon supporters ' + body.slice(600);
+  for (const raw of [body, withAd, withAd.replace(/ /g, '\n')]) {
+    const s = C.makeSnippet(raw, 220);
+    assert.ok(s.length > 60 && s.length <= 221, s.length);
+    assert.doesNotMatch(s, /patreon/i);
+  }
+  const f = FIXTURES.find((x) => x.file === 'synthetic_neural_network.json');
+  const single = C.makeSnippet(f.transcript.replace(/[.!?]/g, ''), 220);
+  assert.ok(single.length > 100 && single.endsWith('…'), single);
+  for (const x of FIXTURES) assert.ok(C.makeSnippet(x.transcript).length > 0, x.file);
+});
+
+test('findSimilar ignores weak, fallback-only and empty-vector matches', () => {
+  const mk = (id, channel, title, desc, category) => ({ videoId: id, channel, category: category ?? C.classify({ title, description: desc }).category, vector: C.buildVector({ title, description: desc }) });
+  const rick = { ...mk('r', 'A', 'Never gonna give you up', 'we play a game'), category: 'general' };
+  const nn = { ...mk('n', 'B', 'But what is a neural network', 'we explore the weights of each layer'), category: 'general' };
+  assert.deepStrictEqual(C.findSimilar(rick, [nn], { limit: 3 }), []);
+  const g1 = { videoId: 'g1', channel: 'X', category: 'general', vector: { cool: 0.9, thing: 0.1 } };
+  const g2 = { videoId: 'g2', channel: 'Y', category: 'general', vector: { other: 0.8, stuff: 0.6 } };
+  assert.deepStrictEqual(C.findSimilar(g1, [g2], { limit: 3 }), []);
+  const empty = { videoId: 'e', channel: 'Z', category: 'food', vector: {} };
+  const food = { videoId: 'f', channel: 'Z', category: 'food', vector: { bread: 1 } };
+  assert.deepStrictEqual(C.findSimilar(empty, [food, empty], {}), []);
+  assert.deepStrictEqual(C.findSimilar(food, [empty], {}), []);
+  const t = mk('t', 'A', 'Sourdough bread recipe', 'baking flour oven');
+  const real = mk('1', 'B', 'Easy bread baking at home', 'flour oven loaf');
+  assert.deepStrictEqual(C.findSimilar(t, [nn, real], { limit: 3 }).map((x) => x.videoId), ['1']);
+  const sameCatOnly = { videoId: 'c', channel: 'C', category: t.category, vector: { zebra: 1 } };
+  assert.deepStrictEqual(C.findSimilar(t, [sameCatOnly], {}), []);
 });

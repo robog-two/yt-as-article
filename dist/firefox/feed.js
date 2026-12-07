@@ -48,9 +48,9 @@ YTA.feed = (() => {
 
   function formatViews(n) {
     if (n == null) return '';
-    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M views';
-    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K views';
-    return n + (n === 1 ? ' view' : ' views');
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M reads';
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'K reads';
+    return n + (n === 1 ? ' read' : ' reads');
   }
 
   function textOf(node) {
@@ -404,12 +404,20 @@ YTA.feed = (() => {
     return v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/${size}.jpg`;
   }
 
+  function displayWording(text) {
+    return (text || '')
+      .replace(/\b(streamed|premiered)\b/i, 'Published')
+      .replace(/\bviews\b/i, 'reads')
+      .replace(/\bview\b/i, 'read');
+  }
+
   function byline(v) {
     const parts = [];
     if (v.channel) parts.push('By ' + v.channel);
-    const views = v.viewText || formatViews(v.viewCount);
-    if (views) parts.push(views);
-    if (v.publishedText) parts.push(v.publishedText);
+    const reads = v.viewCount != null ? formatViews(v.viewCount) : displayWording(v.viewText);
+    if (reads) parts.push(reads);
+    const published = displayWording(v.publishedText);
+    if (published) parts.push(published);
     return parts.join(' · ');
   }
 
@@ -521,7 +529,7 @@ YTA.feed = (() => {
     const weekStart = new Date(now.getTime() - 6 * DAY);
     const fmt = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const edition = page.total
-      ? `Weekly Edition · ${fmt(weekStart)} – ${fmt(now)} · ${page.total} stories from ${page.channels} channels`
+      ? `Weekly Edition · ${fmt(weekStart)} – ${fmt(now)} · ${page.total} stories from ${page.channels} authors`
       : 'Weekly Edition';
     dateline.appendChild(el('span', 'yta-fp-edition', edition));
     masthead.appendChild(dateline);

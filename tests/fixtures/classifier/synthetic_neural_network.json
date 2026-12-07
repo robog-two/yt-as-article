@@ -1,0 +1,12 @@
+{
+ "source": "synthetic: first-person math narration with rare sentence terminators (stands in for a long manual-caption explainer)",
+ "title": "But what is a neural network?",
+ "description": "",
+ "channel": "",
+ "expected": "technology",
+ "acceptable": [
+  "science",
+  "education-how-to"
+ ],
+ "transcript": "so here is what i want to do today. i want to show you how a network of artificial neurons can learn to recognize handwritten digits, and i want to be honest about what i find confusing along the way. each neuron holds a number between zero and one that we call its activation, and the neurons in one layer determine the activations in the next layer through a weighted sum of the previous activations plus a bias. when i say the network learns, what i mean is that we adjust every weight and every bias to make a cost function smaller across the training data set. i remember when i first saw this i thought it was magic, but it is just calculus. the gradient tells us which direction to nudge all of those weights, and gradient descent repeats that nudge many times. i think the most important idea is that the hidden layers are not doing anything mysterious, they are just computing features, and i want you to feel what that means before we write down any equations. let me show you what i would do with a tiny network, and then we can talk about what i love and what i find disappointing about this approach to neural networks. if you remember the activations from the last layer, you can see how the weights connect each neuron to every neuron before it, and how backpropagation computes the gradient of the cost with respect to each weight"
+}

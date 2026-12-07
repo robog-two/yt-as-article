@@ -1,0 +1,9 @@
+{
+ "source": "real YouTube transcript excerpt (Linus Tech Tips, auto captions)",
+ "title": "The World's First 4K Monitor Was INSANE",
+ "description": "",
+ "channel": "Linus Tech Tips",
+ "expected": "technology",
+ "acceptable": [],
+ "transcript": "primary DVID and a secondary DVID. We then take those DVIDs and adapt them back to an LFH60 female, which goes into the male port at the back of the monitor. We then do that twice to run each of the four quadrants of the display. Wait. Quadrants? Remember when I said you could run the whole panel at 13 hertz with a single DVI signal? Well, by increasing that to two or four DVI connections, you can hit 25 or 41 hertz respectively. So with all four connected, you can choose either four columns of 960 by 2400 pixels or four quadrants of 1920 by 1200. And if we had an updated version, the 9503 DG5 variant, we'd be able to push this baby to 48 freaking hertz. The only downside is we'd need to spare a little bit of extra budget for some magnetic cable management solutions from LTTstore.com to deal with all of this. The last thing we're going to need to fire this bad boy up is a power brick. And I don't know what's more surprising, the 135 watts that this thing pulls from the wall or the massive brick that it needs to do it. Like, dude, I've got like 100 plus watt bricks that are like this big at home. All right, without any more ado, let's finally hook this thing up to a computer and check out the images is what I would say. >> Yeah, about that, Linus. The Matrox card that you're holding is as dead as a door nail. And then we ordered the only other one that we could find on eBay,"
+}

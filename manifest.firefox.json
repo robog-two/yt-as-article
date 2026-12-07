@@ -56,7 +56,9 @@
     "gecko": {
       "id": "yt-as-article@robog.net",
       "data_collection_permissions": {
-        "required": []
+        "required": [
+          "none"
+        ]
       }
     }
   },
