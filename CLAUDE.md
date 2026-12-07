@@ -5,12 +5,15 @@ Browser extension: transforms YouTube videos into literary magazine-style articl
 ## Build & Test
 
 ```bash
-npm run build              # creates dist/{chrome,firefox}/ with zips
-npm run build:chrome       # chrome only
-npm run build:firefox      # firefox only
+bun run build              # dist/{chrome,firefox}/ + dist/yt-as-article-chrome.zip
+bun run build:chrome       # chrome only
+bun run build:firefox      # firefox only
+bun run lint:firefox       # web-ext lint on dist/firefox
+bun run package:firefox    # build + lint + dist/yt-as-article-firefox-<version>.zip (AMO upload)
+bun test tests/            # unit tests
 ```
 
-Both builds copy the same source files. Firefox build overwrites manifest.json with manifest.firefox.json. Test by loading unpacked extension from dist/{chrome,firefox}/.
+scripts/build.js derives the file list from the manifests (fails if a referenced file is missing or the 3 versions disagree) and copies it plus fonts/ and icons/. Firefox build overwrites manifest.json with manifest.firefox.json. Test by loading unpacked extension from dist/{chrome,firefox}/.
 
 ## Code Style
 
@@ -69,7 +72,7 @@ Recurring pattern: find script tag → manually parse JSON (brace-counting) → 
 
 ## Related Files
 
-- Package.json: build commands, no external dependencies
+- Package.json: build commands, dev dependency web-ext only (bun.lock)
 - Manifest.json / manifest.firefox.json: browser extension config (MV3 vs MV2)
 - popup.js: toolbar button, minimal state toggle
 - background.js: service worker, manages extension state across pages

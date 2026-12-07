@@ -97,6 +97,22 @@ All values can be customized by editing `styles.css`.
 - Timestamps are not included in the transcript view
 - The extension works best on desktop browsers
 
+## Releasing to Firefox Add-ons
+
+```bash
+bun install
+bun run package:firefox
+```
+
+This cleans and rebuilds `dist/firefox/`, runs `web-ext lint` (must report 0 errors), and writes `dist/yt-as-article-firefox-<version>.zip`. Bump the version in `manifest.json`, `manifest.firefox.json` and `package.json` first (the build fails if they disagree, and AMO needs a higher version than the published one). Keep the gecko id `yt-as-article@robog.net`.
+
+Manual steps on addons.mozilla.org:
+
+1. Developer Hub -> My Add-ons -> YT as Article -> Upload New Version
+2. Upload the zip from `dist/`
+3. When asked "Do you need to submit source code?", answer No (no minification, bundling or transpiling; the zip is the source)
+4. Add release notes and submit
+
 ## Build
 
 To prepare for distribution:

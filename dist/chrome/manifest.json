@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YT as Article",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Transform YouTube videos into readable articles",
   "permissions": [
     "storage",
@@ -24,6 +24,7 @@
         "fonts.js",
         "classifier.js",
         "transcript.js",
+        "paragraphs.js",
         "store.js",
         "feed.js",
         "related.js",

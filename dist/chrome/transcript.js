@@ -235,7 +235,8 @@ globalThis.YTA = globalThis.YTA || {};
     if (original.isTranslatable && target && target !== 'und') {
       const tl = opts.translationLanguages;
       let code = target;
-      if (Array.isArray(tl) && tl.length) {
+      // android/ios return a stub list (often just the original language); only web-ish clients return the full one.
+      if (Array.isArray(tl) && tl.length >= 10) {
         const codes = tl.map((x) => (typeof x === 'string' ? x : x?.languageCode)).filter(Boolean);
         const hit = codes.find((c) => normLang(c) === target) || codes.find((c) => baseLang(c) === baseLang(target));
         code = hit || null;
@@ -251,7 +252,11 @@ globalThis.YTA = globalThis.YTA || {};
   function buildTimedTextUrl(track, fmt, translateTo) {
     let url = trackUrl(track);
     if (url.startsWith('/')) url = ORIGIN + url;
-    url = url.replace(/([?&])(fmt|xosf|tlang)=[^&]*&?/g, '$1').replace(/[?&]$/, '');
+    const qi = url.indexOf('?');
+    if (qi !== -1) {
+      const kept = url.slice(qi + 1).split('&').filter((kv) => kv && !/^(fmt|xosf|tlang)=/.test(kv));
+      url = url.slice(0, qi) + (kept.length ? '?' + kept.join('&') : '');
+    }
     url += (url.includes('?') ? '&' : '?');
     if (fmt) url += 'fmt=' + fmt;
     if (translateTo) url += (fmt ? '&' : '') + 'tlang=' + encodeURIComponent(translateTo);
@@ -312,7 +317,7 @@ globalThis.YTA = globalThis.YTA || {};
     const asrSameLang = translateTo && baseLang(translateTo) === baseLang(trackLang(track)) ? null : translateTo;
     const formats = ['json3', 'srv3'];
     for (const fmt of formats) {
-      if (ctx.requests >= MAX_REQUESTS) return null;
+      if (ctx.requests >= ctx.maxRequests) return null;
       const url = buildTimedTextUrl(track, fmt, asrSameLang);
       ctx.requests++;
       let res;
@@ -362,16 +367,21 @@ globalThis.YTA = globalThis.YTA || {};
       tracksForIndex: tracks,
     });
     if (!pick) return null;
-    console.log(LOG, label, 'picked', trackLang(pick.track), isAsr(pick.track) ? '(asr)' : '(manual)', pick.translateTo ? 'translate->' + pick.translateTo : '');
-    const r = await getSegmentsFromTrack(pick.track, pick.translateTo, ctx, label);
-    if (!r) return null;
-    return buildTranscript(pick.track, pick.translateTo, r.segments, label + ':' + r.fmt);
+    console.log(LOG, label, tracks.length, 'tracks,', (tl.translationLanguages || []).length, 'translation langs; picked', trackLang(pick.track), isAsr(pick.track) ? '(asr)' : '(manual)', pick.translateTo ? 'translate->' + pick.translateTo : '');
+    let r = await getSegmentsFromTrack(pick.track, pick.translateTo, ctx, label);
+    if (r) return buildTranscript(pick.track, pick.translateTo, r.segments, label + ':' + r.fmt);
+    if (pick.translateTo && !ctx.stop) {
+      console.log(LOG, label, 'translation failed; retrying untranslated original');
+      r = await getSegmentsFromTrack(pick.track, null, ctx, label);
+      if (r) return buildTranscript(pick.track, null, r.segments, label + ':' + r.fmt);
+    }
+    return null;
   }
 
   async function fetchTranscriptViaGetTranscript(videoId, initialData, ctx, apiKey, visitorData, languages) {
     const params = findKey(initialData?.engagementPanels, 'getTranscriptEndpoint')?.params;
     if (!params) { console.log(LOG, 'get_transcript: no transcript params in ytInitialData'); return null; }
-    if (ctx.requests >= MAX_REQUESTS) return null;
+    if (ctx.requests >= ctx.maxRequests) return null;
     ctx.requests++;
     const web = CLIENTS.find((c) => c.id === 'web');
     const res = await ctx.http.primary(`${ORIGIN}/youtubei/v1/get_transcript?prettyPrint=false&key=${encodeURIComponent(apiKey)}`, {
@@ -540,7 +550,7 @@ globalThis.YTA = globalThis.YTA || {};
     const languages = (opts.languages && opts.languages.length ? opts.languages : globalThis.navigator?.languages && [...globalThis.navigator.languages]) || ['en'];
     const http = makeHttp(opts);
     if (!http.primary) { console.warn(LOG, 'no fetch available'); return null; }
-    const ctx = { http, requests: 0, poSeen: new Set() };
+    const ctx = { http, requests: 0, maxRequests: opts.maxRequests || MAX_REQUESTS, poSeen: new Set() };
     const delayMs = opts.delayMs ?? 400;
 
     let pr = playerResponseFor(videoId, opts.playerResponse);
@@ -582,7 +592,7 @@ globalThis.YTA = globalThis.YTA || {};
       if (noCaptionsHint) console.log(LOG, 'page reports no captions; probing only', clients.map((c) => c.id).join(','));
 
       for (const c of clients) {
-        if (ctx.requests >= MAX_REQUESTS || ctx.stop) break;
+        if (ctx.requests >= ctx.maxRequests || ctx.stop) break;
         await sleep(delayMs);
         let json;
         try { json = await fetchPlayerViaClient(videoId, c, ctx, apiKey, visitorData, languages); } catch (e) {

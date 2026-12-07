@@ -223,6 +223,16 @@ function formatTranscriptAsArticle(transcriptData, chapters = []) {
     return null;
   }
 
+  const paragraphsApi = globalThis.YTA?.paragraphs;
+  if (paragraphsApi?.segment) {
+    try {
+      const sections = paragraphsApi.segment(transcriptData.segments, { chapters });
+      if (sections.length > 0) return sections;
+    } catch (e) {
+      console.error('[Paragraphs] Segmentation failed, using silence-gap fallback:', e);
+    }
+  }
+
   // Build a map of segment index to chapter (for segments that start a chapter)
   const chaptersBySegmentIndex = new Map();
 
@@ -324,12 +334,19 @@ function formatTranscriptAsArticle(transcriptData, chapters = []) {
 }
 
 function formatViewCount(count) {
-  if (!count) return '0 views';
+  if (!count) return '0 reads';
   const num = parseInt(count, 10);
-  if (num >= 1e9) return (num / 1e9).toFixed(1).replace(/\.0$/, '') + 'B views';
-  if (num >= 1e6) return (num / 1e6).toFixed(1).replace(/\.0$/, '') + 'M views';
-  if (num >= 1e3) return (num / 1e3).toFixed(1).replace(/\.0$/, '') + 'K views';
-  return num + ' views';
+  if (num >= 1e9) return (num / 1e9).toFixed(1).replace(/\.0$/, '') + 'B reads';
+  if (num >= 1e6) return (num / 1e6).toFixed(1).replace(/\.0$/, '') + 'M reads';
+  if (num >= 1e3) return (num / 1e3).toFixed(1).replace(/\.0$/, '') + 'K reads';
+  return num + (num === 1 ? ' read' : ' reads');
+}
+
+function displayWording(text) {
+  return (text || '')
+    .replace(/\b(streamed|premiered)\b/i, 'Published')
+    .replace(/\bviews\b/i, 'reads')
+    .replace(/\bview\b/i, 'read');
 }
 
 function formatDate(dateStr) {
@@ -352,7 +369,7 @@ function getVideoTitle() {
   if (match) {
     return match[1].trim();
   }
-  return document.title.replace(/ - YouTube$/, '').trim() || 'Untitled Video';
+  return document.title.replace(/ - YouTube$/, '').trim() || 'Untitled';
 }
 
 function getVideoDescription() {
@@ -858,7 +875,13 @@ function createArticleElement(data) {
 
   const category = document.createElement('div');
   category.className = 'yta-category';
-  category.textContent = 'VIDEO';
+  let kicker = '';
+  try {
+    kicker = globalThis.YTA?.classifier?.classify?.({ title, description })?.label || '';
+  } catch (e) {
+    console.warn('[Classifier] kicker failed:', e.message);
+  }
+  category.textContent = kicker || 'Feature';
   header.appendChild(category);
 
   if (videoId) {
@@ -908,6 +931,11 @@ function createArticleElement(data) {
   if (author) parts.push(`By ${author}`);
   if (viewCount) parts.push(formatViewCount(viewCount));
   if (publishDate) parts.push(formatDate(publishDate));
+  const wordCount = (transcriptParagraphs || [])
+    .flatMap((section) => section.paragraphs || [])
+    .reduce((n, p) => n + p.split(/\s+/).filter(Boolean).length, 0);
+  // 230 wpm is the commonly cited adult silent-reading rate for non-fiction prose.
+  if (wordCount > 0) parts.push(`${Math.max(1, Math.round(wordCount / 230))} min read`);
   bylineDiv.textContent = parts.join(' · ');
   header.appendChild(bylineDiv);
 
@@ -957,7 +985,7 @@ function createArticleElement(data) {
   } else {
     const noTranscript = document.createElement('p');
     noTranscript.className = 'yta-no-transcript';
-    noTranscript.textContent = 'No transcript available for this video.';
+    noTranscript.textContent = 'No full text is available for this story.';
     article.appendChild(noTranscript);
   }
 
@@ -967,7 +995,7 @@ function createArticleElement(data) {
     descSection.className = 'yta-about';
 
     const descTitle = document.createElement('h2');
-    descTitle.textContent = 'About This Video';
+    descTitle.textContent = 'From the Author';
     descSection.appendChild(descTitle);
 
     const descText = document.createElement('p');
@@ -1049,7 +1077,7 @@ function createPubHeader(publishDate) {
   const searchBtn = document.createElement('button');
   searchBtn.className = 'yta-search-btn';
   searchBtn.innerHTML = '🔍';
-  searchBtn.title = 'Search YouTube';
+  searchBtn.title = 'Search the Archive';
   searchBtn.addEventListener('click', (e) => {
     e.preventDefault();
     const modal = document.getElementById('yta-search-modal');
@@ -1431,8 +1459,8 @@ function createListingElement(videos, label, heading) {
     byline.className = 'yta-video-byline';
     const bylineParts = [];
     if (video.channel) bylineParts.push(`By ${video.channel}`);
-    if (video.viewCount) bylineParts.push(video.viewCount);
-    if (video.publishedTime) bylineParts.push(video.publishedTime);
+    if (video.viewCount) bylineParts.push(displayWording(video.viewCount));
+    if (video.publishedTime) bylineParts.push(displayWording(video.publishedTime));
     byline.textContent = bylineParts.join(' · ');
     bodyDiv.appendChild(byline);
 
@@ -1470,7 +1498,7 @@ async function transformSearchPage() {
     }
 
     const videos = extractSearchVideos(data);
-    const searchQuery = new URLSearchParams(window.location.search).get('search_query') || 'Search Results';
+    const searchQuery = new URLSearchParams(window.location.search).get('search_query') || 'Results';
 
     const ytdApp = document.querySelector('ytd-app');
     if (ytdApp) {
@@ -1480,7 +1508,7 @@ async function transformSearchPage() {
     const existing = document.getElementById('yta-wrapper');
     if (existing) existing.remove();
 
-    const listing = createListingElement(videos, 'SEARCH RESULTS', searchQuery);
+    const listing = createListingElement(videos, 'FROM THE ARCHIVE', searchQuery);
     const overlay = createOverlay(null);
     overlay.appendChild(listing);
 
@@ -1527,7 +1555,7 @@ async function transformSubscriptionsPage() {
 
     const overlay = createOverlay(null);
     if (!globalThis.YTA?.feed) {
-      overlay.appendChild(createListingElement(videos, 'YOUR SUBSCRIPTIONS', 'Subscriptions'));
+      overlay.appendChild(createListingElement(videos, 'FOLLOWING', 'Your Authors'));
     }
 
     if (document.body) {
@@ -1548,7 +1576,7 @@ async function transformSubscriptionsPage() {
     }
 
     setCustomFavicon();
-    document.title = 'Subscriptions – YT as Article';
+    document.title = 'Your Authors – YT as Article';
   } finally {
     transforming = false;
   }
@@ -1744,9 +1772,16 @@ async function transformWatchPage() {
   try {
     const segs = transcriptData?.segments || [];
     transcriptText = globalThis.YTA?.transcript?.segmentsToText?.(segs) || segs.map((s) => s.text).join(' ');
-    relatedVideos = YTA.related.extractRelatedVideos(extractYtInitialData()).filter((v) => v.videoId !== videoId);
-    YTA.related.queueRelated(relatedVideos);
-    if (videoId && transcriptText) {
+    const initialData = extractYtInitialData();
+    // After SPA navigation the inline ytInitialData still describes the first-loaded video, so its related list is wrong.
+    const initialDataVideoId = initialData?.currentVideoEndpoint?.watchEndpoint?.videoId;
+    if (initialDataVideoId === videoId) {
+      relatedVideos = YTA.related.extractRelatedVideos(initialData).filter((v) => v.videoId !== videoId);
+      YTA.related.queueRelated(relatedVideos);
+    } else {
+      console.log('[Related] page data is stale after SPA navigation; using cached articles only');
+    }
+    if (videoId && title) {
       YTA.related.cacheViewed({
         videoId,
         title,
