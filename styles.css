@@ -515,6 +515,12 @@ html.yta-active a:visited,
   border-top: 1px solid var(--yta-accent);
 }
 
+/* The About section already closes with a rule */
+.yta-about + .yta-further[data-state="ready"] {
+  border-top: none;
+  padding-top: 0;
+}
+
 .yta-further[hidden] {
   display: none;
 }

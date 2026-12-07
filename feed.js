@@ -17,18 +17,22 @@ YTA.feed = (() => {
     if (/\b(just now|moments? ago)\b/.test(t)) return 0;
     if (/\byesterday\b/.test(t)) return DAY;
     if (/\btoday\b/.test(t)) return 0;
-    const m = t.match(/(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago/);
+    const m = t.match(/(\d+)\s*(seconds?|secs?|s|minutes?|mins?|mo|months?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\s+ago/);
     if (!m) return null;
-    return parseInt(m[1], 10) * UNIT_MS[m[2]];
+    const u = m[2];
+    const key = u.startsWith('mo') ? 'month' : u.startsWith('m') ? 'minute'
+      : u.startsWith('s') ? 'second' : u.startsWith('h') ? 'hour' : u.startsWith('d') ? 'day'
+      : u.startsWith('w') ? 'week' : 'year';
+    return parseInt(m[1], 10) * UNIT_MS[key];
   }
 
   function parseViewCount(text) {
     if (typeof text === 'number') return text;
     if (!text || typeof text !== 'string') return null;
     if (/no views/i.test(text)) return 0;
-    const m = text.replace(/,/g, '').match(/([\d.]+)\s*([KMB])?\s*views?/i);
+    const m = text.replace(/,/g, '').match(/([\d.]+)\s*(thousand|million|billion|[KMB])?\s*views?/i);
     if (!m) return null;
-    const mult = { K: 1e3, M: 1e6, B: 1e9 }[(m[2] || '').toUpperCase()] || 1;
+    const mult = { K: 1e3, THOUSAND: 1e3, M: 1e6, MILLION: 1e6, B: 1e9, BILLION: 1e9 }[(m[2] || '').toUpperCase()] || 1;
     const n = parseFloat(m[1]) * mult;
     return Number.isFinite(n) ? Math.round(n) : null;
   }
@@ -108,8 +112,10 @@ YTA.feed = (() => {
       for (const p of parts) {
         const c = p?.text?.content || '';
         if (!c) continue;
-        if (/\bviews?\b/i.test(c)) viewText = c;
-        else if (/\bago\b/i.test(c)) publishedText = c;
+        const label = p.accessibilityLabel || '';
+        // Channel pages show bare "971K" with the word "views" only in the accessibility label.
+        if (/\bviews?\b/i.test(c) || /\bviews?\b/i.test(label)) viewText = /\bviews?\b/i.test(c) ? c : c + ' views';
+        else if (/\bago\b/i.test(c) || /\bago\b/i.test(label)) publishedText = /\bago\b/i.test(label) ? label : c;
         else if (isNonVod(c)) nonVod = true;
         else if (i === 0 && !channel) channel = c;
       }

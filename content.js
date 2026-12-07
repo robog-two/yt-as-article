@@ -1350,6 +1350,12 @@ function extractSubscriptionsVideos(ytInitialData) {
   const videos = [];
   if (!ytInitialData) return videos;
 
+  if (globalThis.YTA?.feed) {
+    const extracted = YTA.feed.extractVideos(ytInitialData).videos;
+    console.log('[Feed] Extracted', extracted.length, 'videos from initial data');
+    return extracted;
+  }
+
   try {
     const tabs = ytInitialData?.contents?.twoColumnBrowseResultsRenderer?.tabs;
     const tab = tabs?.find(t => t.tabRenderer?.selected) || tabs?.[0];
@@ -1604,14 +1610,26 @@ async function transformSubscriptionsPage() {
     const existing = document.getElementById('yta-wrapper');
     if (existing) existing.remove();
 
-    const listing = createListingElement(videos, 'YOUR SUBSCRIPTIONS', 'Subscriptions');
     const overlay = createOverlay(null);
-    overlay.appendChild(listing);
+    if (!globalThis.YTA?.feed) {
+      overlay.appendChild(createListingElement(videos, 'YOUR SUBSCRIPTIONS', 'Subscriptions'));
+    }
 
     if (document.body) {
       document.body.appendChild(overlay);
     } else {
       document.documentElement.appendChild(overlay);
+    }
+
+    if (globalThis.YTA?.feed) {
+      const mount = (vids, records) => {
+        const page = YTA.feed.renderFrontPage(vids, records);
+        const old = overlay.querySelector('#yta-front');
+        if (old) old.replaceWith(page);
+        else overlay.appendChild(page);
+      };
+      // Not awaited: continuation pages take seconds and must not hold the `transforming` lock.
+      YTA.feed.loadFrontPage(data, mount).catch(e => console.error('[Feed] load failed:', e));
     }
 
     setCustomFavicon();
