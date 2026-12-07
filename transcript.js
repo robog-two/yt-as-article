@@ -317,7 +317,7 @@ globalThis.YTA = globalThis.YTA || {};
     const asrSameLang = translateTo && baseLang(translateTo) === baseLang(trackLang(track)) ? null : translateTo;
     const formats = ['json3', 'srv3'];
     for (const fmt of formats) {
-      if (ctx.requests >= MAX_REQUESTS) return null;
+      if (ctx.requests >= ctx.maxRequests) return null;
       const url = buildTimedTextUrl(track, fmt, asrSameLang);
       ctx.requests++;
       let res;
@@ -381,7 +381,7 @@ globalThis.YTA = globalThis.YTA || {};
   async function fetchTranscriptViaGetTranscript(videoId, initialData, ctx, apiKey, visitorData, languages) {
     const params = findKey(initialData?.engagementPanels, 'getTranscriptEndpoint')?.params;
     if (!params) { console.log(LOG, 'get_transcript: no transcript params in ytInitialData'); return null; }
-    if (ctx.requests >= MAX_REQUESTS) return null;
+    if (ctx.requests >= ctx.maxRequests) return null;
     ctx.requests++;
     const web = CLIENTS.find((c) => c.id === 'web');
     const res = await ctx.http.primary(`${ORIGIN}/youtubei/v1/get_transcript?prettyPrint=false&key=${encodeURIComponent(apiKey)}`, {
@@ -550,7 +550,7 @@ globalThis.YTA = globalThis.YTA || {};
     const languages = (opts.languages && opts.languages.length ? opts.languages : globalThis.navigator?.languages && [...globalThis.navigator.languages]) || ['en'];
     const http = makeHttp(opts);
     if (!http.primary) { console.warn(LOG, 'no fetch available'); return null; }
-    const ctx = { http, requests: 0, poSeen: new Set() };
+    const ctx = { http, requests: 0, maxRequests: opts.maxRequests || MAX_REQUESTS, poSeen: new Set() };
     const delayMs = opts.delayMs ?? 400;
 
     let pr = playerResponseFor(videoId, opts.playerResponse);
@@ -592,7 +592,7 @@ globalThis.YTA = globalThis.YTA || {};
       if (noCaptionsHint) console.log(LOG, 'page reports no captions; probing only', clients.map((c) => c.id).join(','));
 
       for (const c of clients) {
-        if (ctx.requests >= MAX_REQUESTS || ctx.stop) break;
+        if (ctx.requests >= ctx.maxRequests || ctx.stop) break;
         await sleep(delayMs);
         let json;
         try { json = await fetchPlayerViaClient(videoId, c, ctx, apiKey, visitorData, languages); } catch (e) {

@@ -24,6 +24,7 @@
         "fonts.js",
         "classifier.js",
         "transcript.js",
+        "paragraphs.js",
         "store.js",
         "feed.js",
         "related.js",

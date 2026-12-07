@@ -1744,9 +1744,16 @@ async function transformWatchPage() {
   try {
     const segs = transcriptData?.segments || [];
     transcriptText = globalThis.YTA?.transcript?.segmentsToText?.(segs) || segs.map((s) => s.text).join(' ');
-    relatedVideos = YTA.related.extractRelatedVideos(extractYtInitialData()).filter((v) => v.videoId !== videoId);
-    YTA.related.queueRelated(relatedVideos);
-    if (videoId && transcriptText) {
+    const initialData = extractYtInitialData();
+    // After SPA navigation the inline ytInitialData still describes the first-loaded video, so its related list is wrong.
+    const initialDataVideoId = initialData?.currentVideoEndpoint?.watchEndpoint?.videoId;
+    if (initialDataVideoId === videoId) {
+      relatedVideos = YTA.related.extractRelatedVideos(initialData).filter((v) => v.videoId !== videoId);
+      YTA.related.queueRelated(relatedVideos);
+    } else {
+      console.log('[Related] page data is stale after SPA navigation; using cached articles only');
+    }
+    if (videoId && title) {
       YTA.related.cacheViewed({
         videoId,
         title,

@@ -124,9 +124,22 @@ async function prefetchTick() {
     let failure = '';
     try {
       page = await YTA.transcript.fetchVideoPage(queued.videoId);
-      if (!page || !page.metadata || !page.metadata.title) failure = 'no page (consent/captcha/rate limit?)';
+      if (!page || !page.metadata || !page.metadata.title) {
+        const pageError = YTA.transcript.lastPageError;
+        failure = (pageError && pageError.videoId === queued.videoId && pageError.reason) || 'network';
+      }
     } catch (err) {
-      failure = 'network error: ' + (err && err.message);
+      failure = 'network';
+    }
+    // A private/deleted video says nothing about YouTube's attitude towards us, so drop it without backing off.
+    if (failure === 'unavailable') {
+      await YTA.store.queue.remove(queued.videoId);
+      state = I.rollDaily(state, Date.now());
+      state.count += 1;
+      state.lastResult = 'skip: unavailable';
+      state.lastRunAt = Date.now();
+      await savePrefetchState(state);
+      return console.log('[Prefetch] unavailable, dropped', queued.videoId);
     }
     if (failure) {
       state = I.recordFailure(state, Date.now(), failure);
@@ -136,7 +149,7 @@ async function prefetchTick() {
 
     let transcript = null;
     try {
-      transcript = await YTA.transcript.fetchTranscript(queued.videoId, { html: page.html, playerResponse: page.playerResponse, apiKey: page.apiKey });
+      transcript = await YTA.transcript.fetchTranscript(queued.videoId, { html: page.html, playerResponse: page.playerResponse, apiKey: page.apiKey, maxRequests: 5 });
     } catch (err) {
       console.log('[Prefetch] transcript failed:', queued.videoId, err && err.message);
     }
