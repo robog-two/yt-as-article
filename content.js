@@ -937,15 +937,6 @@ function createArticleElement(data) {
   // 230 wpm is the commonly cited adult silent-reading rate for non-fiction prose.
   if (wordCount > 0) parts.push(`${Math.max(1, Math.round(wordCount / 230))} min read`);
   bylineDiv.textContent = parts.join(' · ');
-  if (videoId) {
-    const original = document.createElement('a');
-    original.className = 'yta-original-link';
-    // yta=off lets this one page show YouTube's player without disabling the extension everywhere.
-    original.href = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&yta=off`;
-    original.textContent = 'View original on YouTube';
-    bylineDiv.appendChild(document.createTextNode(' · '));
-    bylineDiv.appendChild(original);
-  }
   header.appendChild(bylineDiv);
 
   const ornament = document.createElement('div');
@@ -1893,12 +1884,6 @@ function getPageType() {
 
 async function applyTransform() {
   if (!isEnabled) {
-    undoTransform();
-    return;
-  }
-
-  if (new URLSearchParams(window.location.search).get('yta') === 'off') {
-    document.documentElement.classList.remove('yta-active');
     undoTransform();
     return;
   }
