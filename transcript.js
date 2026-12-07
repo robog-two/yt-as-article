@@ -235,7 +235,8 @@ globalThis.YTA = globalThis.YTA || {};
     if (original.isTranslatable && target && target !== 'und') {
       const tl = opts.translationLanguages;
       let code = target;
-      if (Array.isArray(tl) && tl.length) {
+      // android/ios return a stub list (often just the original language); only web-ish clients return the full one.
+      if (Array.isArray(tl) && tl.length >= 10) {
         const codes = tl.map((x) => (typeof x === 'string' ? x : x?.languageCode)).filter(Boolean);
         const hit = codes.find((c) => normLang(c) === target) || codes.find((c) => baseLang(c) === baseLang(target));
         code = hit || null;
@@ -367,9 +368,14 @@ globalThis.YTA = globalThis.YTA || {};
     });
     if (!pick) return null;
     console.log(LOG, label, tracks.length, 'tracks,', (tl.translationLanguages || []).length, 'translation langs; picked', trackLang(pick.track), isAsr(pick.track) ? '(asr)' : '(manual)', pick.translateTo ? 'translate->' + pick.translateTo : '');
-    const r = await getSegmentsFromTrack(pick.track, pick.translateTo, ctx, label);
-    if (!r) return null;
-    return buildTranscript(pick.track, pick.translateTo, r.segments, label + ':' + r.fmt);
+    let r = await getSegmentsFromTrack(pick.track, pick.translateTo, ctx, label);
+    if (r) return buildTranscript(pick.track, pick.translateTo, r.segments, label + ':' + r.fmt);
+    if (pick.translateTo && !ctx.stop) {
+      console.log(LOG, label, 'translation failed; retrying untranslated original');
+      r = await getSegmentsFromTrack(pick.track, null, ctx, label);
+      if (r) return buildTranscript(pick.track, null, r.segments, label + ':' + r.fmt);
+    }
+    return null;
   }
 
   async function fetchTranscriptViaGetTranscript(videoId, initialData, ctx, apiKey, visitorData, languages) {

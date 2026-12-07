@@ -137,7 +137,9 @@ test('pickCaptionTrack: translatable original -> translateTo user language', () 
 
 test('pickCaptionTrack: translation skipped if target not offered or not translatable', () => {
   const tracks = [track('es', { isTranslatable: true })];
-  assert.strictEqual(T.pickCaptionTrack(tracks, ['en'], { translationLanguages: [{ languageCode: 'fr' }] }).translateTo, undefined);
+  const big = 'fr de it pt ja ko ru ar hi nl sv'.split(' ').map((languageCode) => ({ languageCode }));
+  assert.strictEqual(T.pickCaptionTrack(tracks, ['en'], { translationLanguages: big }).translateTo, undefined);
+  assert.strictEqual(T.pickCaptionTrack(tracks, ['en'], { translationLanguages: [{ languageCode: 'es' }] }).translateTo, 'en');
   const nt = [track('es')];
   const r = T.pickCaptionTrack(nt, ['en']);
   assert.strictEqual(r.track, nt[0]);
@@ -391,4 +393,15 @@ test('detectBlockedPage', () => {
   assert.strictEqual(T.detectBlockedPage('hi', 'https://consent.youtube.com/m?continue=x'), 'consent');
   assert.strictEqual(T.detectBlockedPage('<div class="g-recaptcha">', ''), 'captcha');
   assert.strictEqual(T.detectBlockedPage('<html>ok</html>', 'https://www.youtube.com/watch'), null);
+});
+
+test('fetchTranscript: failed translation falls back to untranslated original', async () => {
+  const restore = quiet();
+  try {
+    const tracks = [track('es', { isTranslatable: true })];
+    const f = mockFetch((url) => (url.includes('tlang=') ? { status: 200, body: '' } : { status: 200, body: JSON3 }));
+    const r = await T.fetchTranscript('abc', { languages: ['en'], playerResponse: playerWith('abc', tracks), fetchImpl: f, delayMs: 0 });
+    assert.strictEqual(r.isTranslated, false);
+    assert.strictEqual(r.language, 'es');
+  } finally { restore(); }
 });
