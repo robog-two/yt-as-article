@@ -38,9 +38,11 @@ See @.claude/skills/project-architecture.md for full data flow and component str
 
 ## Styling
 
-- **Theme**: Palatino serif, #FDF6EC bg, #2D2012 text, #8B4513 accents
-- **Responsive**: max-width changes at 800px and 600px breakpoints
-- **Filters on images**: grayscale + contrast + sepia for vintage newsprint aesthetic
+- **Theme**: Literata (bundled in fonts/, injected by fonts.js) with Charter/Georgia fallback; warm paper `--yta-bg` #F7F1E6, text #2A241D, one muted accent #7A4519; automatic dark theme via `prefers-color-scheme`
+- **Reading**: ~65 character measure (`--yta-max-width: 58ch`), 1.1875rem body, line-height 1.6, left-aligned, rem units only
+- **Tokens**: use the `--yta-*` variables (colour, spacing scale `--yta-space-1..6`, fonts); never hard-code colours in new CSS
+- **Responsive**: breakpoints at 800px and 600px
+- **Images**: subtle desaturation (`--yta-image-filter`), not grayscale
 
 See @.claude/skills/styling-system.md for typography hierarchy and spacing conventions.
 

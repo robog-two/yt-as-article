@@ -1,97 +1,49 @@
 let isEnabled = false;
 let transforming = false;
 
-function injectBridgeScript(videoId) {
-  // Inject script to fetch captions using ANDROID client (works better than WEB)
-  return new Promise((resolve) => {
-    // Set up event listener BEFORE injecting script
-    const handleBridgeResult = (event) => {
-      console.log('Bridge event received:', event.detail);
-      document.removeEventListener('__yta_bridge_done', handleBridgeResult);
-      resolve(event.detail);
-    };
-    document.addEventListener('__yta_bridge_done', handleBridgeResult);
-
+function injectBridgeScript() {
+  // Page-context fetches carry YouTube's own cookies/headers; content-script fetches do not always.
+  if (!document.documentElement.dataset.ytaFetchBridge) {
+    document.documentElement.dataset.ytaFetchBridge = '1';
     const script = document.createElement('script');
     script.textContent = `
-      (async function() {
-        console.log('[Bridge] Starting transcript fetch for video:', ${JSON.stringify(videoId)});
+      document.addEventListener('__yta_fetch_req', async (event) => {
+        let id = null;
         try {
-          const videoId = ${JSON.stringify(videoId)};
-
-          // Get API key from the page
-          console.log('[Bridge] Looking for INNERTUBE_API_KEY...');
-          const apiKeyMatch = document.documentElement.innerHTML.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
-          if (!apiKeyMatch) {
-            console.error('[Bridge] API key not found in page');
-            document.dispatchEvent(new CustomEvent('__yta_bridge_done', { detail: { success: false, error: 'API key not found' } }));
-            return;
-          }
-          const apiKey = apiKeyMatch[1];
-          console.log('[Bridge] Found API key:', apiKey.substring(0, 10) + '...');
-
-          // Call player endpoint with ANDROID client (more reliable)
-          console.log('[Bridge] Calling player endpoint...');
-          const playerUrl = 'https://www.youtube.com/youtubei/v1/player?key=' + apiKey;
-          const response = await fetch(playerUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              context: {
-                client: {
-                  clientName: 'ANDROID',
-                  clientVersion: '20.10.38'
-                }
-              },
-              videoId: videoId
-            })
-          });
-
-          console.log('[Bridge] Player response status:', response.status);
-          const playerJson = await response.json();
-
-          if (!response.ok) {
-            console.error('[Bridge] Player API error:', playerJson);
-            document.dispatchEvent(new CustomEvent('__yta_bridge_done', { detail: { success: false, error: 'Player API returned ' + response.status } }));
-            return;
-          }
-
-          // Extract caption tracks
-          const tracklist = playerJson.captions?.playerCaptionsTracklistRenderer || playerJson.playerCaptionsTracklistRenderer;
-          const tracks = tracklist?.captionTracks || [];
-          console.log('[Bridge] Found', tracks.length, 'caption tracks');
-
-          if (!tracks.length) {
-            console.log('[Bridge] No captions available');
-            document.dispatchEvent(new CustomEvent('__yta_bridge_done', { detail: { success: false, error: 'No captions available', noTranscript: true } }));
-            return;
-          }
-
-          // Get first track's base URL
-          const baseUrl = tracks[0].baseUrl || tracks[0].url;
-          if (!baseUrl) {
-            console.error('[Bridge] No transcript URL in track');
-            document.dispatchEvent(new CustomEvent('__yta_bridge_done', { detail: { success: false, error: 'No transcript URL' } }));
-            return;
-          }
-
-          console.log('[Bridge] Got transcript URL, success!');
-          document.dispatchEvent(new CustomEvent('__yta_bridge_done', { detail: { success: true, transcriptUrl: baseUrl } }));
-        } catch(e) {
-          console.error('[Bridge] Exception:', e.message);
-          document.dispatchEvent(new CustomEvent('__yta_bridge_done', { detail: { success: false, error: e.message } }));
+          const req = JSON.parse(event.detail);
+          id = req.id;
+          const res = await fetch(req.url, req.init || {});
+          const text = await res.text();
+          document.dispatchEvent(new CustomEvent('__yta_fetch_res', { detail: JSON.stringify({ id, ok: res.ok, status: res.status, text, url: res.url }) }));
+        } catch (e) {
+          document.dispatchEvent(new CustomEvent('__yta_fetch_res', { detail: JSON.stringify({ id, ok: false, status: 0, text: '', error: String(e && e.message) }) }));
         }
-      })();
+      });
     `;
     document.documentElement.appendChild(script);
     script.remove();
+  }
 
-    // Timeout after 10 seconds
-    setTimeout(() => {
-      document.removeEventListener('__yta_bridge_done', handleBridgeResult);
-      resolve({ success: false, error: 'timeout' });
-    }, 10000);
-  });
+  return function pageContextFetch(url, init) {
+    return new Promise((resolve, reject) => {
+      const id = 'yta' + Date.now() + '_' + Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => {
+        document.removeEventListener('__yta_fetch_res', onRes);
+        reject(new Error('page fetch timeout'));
+      }, 15000);
+      function onRes(event) {
+        let msg;
+        try { msg = JSON.parse(event.detail); } catch { return; }
+        if (msg.id !== id) return;
+        clearTimeout(timer);
+        document.removeEventListener('__yta_fetch_res', onRes);
+        if (msg.error) reject(new Error(msg.error));
+        else resolve({ ok: msg.ok, status: msg.status, text: msg.text, url: msg.url });
+      }
+      document.addEventListener('__yta_fetch_res', onRes);
+      document.dispatchEvent(new CustomEvent('__yta_fetch_req', { detail: JSON.stringify({ id, url, init }) }));
+    });
+  };
 }
 
 function extractYtInitialData() {
@@ -227,76 +179,39 @@ async function fetchTranscript(videoId) {
     return null;
   }
 
+  const transcriptApi = globalThis.YTA?.transcript;
+  if (!transcriptApi) {
+    console.error('[Transcript] YTA.transcript module missing');
+    return null;
+  }
+
   try {
-    console.log('Fetching transcript for video:', videoId);
-
-    // Use bridge script to get the transcript XML URL
-    const bridgeResult = await injectBridgeScript(videoId);
-
-    if (!bridgeResult.success) {
-      if (bridgeResult.noTranscript) {
-        console.log('No transcript available for this video');
-      } else {
-        console.error('Bridge script failed:', bridgeResult.error);
-      }
-      return null;
-    }
-
-    console.log('Got transcript URL from bridge, fetching XML');
-    const transcriptUrl = bridgeResult.transcriptUrl;
-
-    // Fetch the XML transcript
-    const xmlResponse = await fetch(transcriptUrl);
-    if (!xmlResponse.ok) {
-      console.error('Failed to fetch transcript XML:', xmlResponse.status);
-      return null;
-    }
-
-    const xmlText = await xmlResponse.text();
-    console.log('Got transcript XML, parsing');
-
-    // Parse YouTube's timedtext format: <p t="0" d="3560"><s>text</s><s t="440"> more</s></p>
-    // Extract paragraphs and their segments
-    const segments = [];
-    const pRegex = /<p\s+t="(\d+)"\s+d="(\d+)"[^>]*>([^<]*(?:<s[^>]*>[^<]*<\/s>[^<]*)*)<\/p>/g;
-    let pMatch;
-
-    while ((pMatch = pRegex.exec(xmlText)) !== null) {
-      const pStart = parseInt(pMatch[1]); // paragraph start time in ms
-      const pDuration = parseInt(pMatch[2]); // paragraph duration in ms
-      const pContent = pMatch[3]; // paragraph content with <s> tags
-
-      // Extract all <s> elements within this paragraph
-      const sRegex = /<s(?:\s+t="(\d+)")?[^>]*>([^<]*)<\/s>/g;
-      let sMatch;
-      let pText = '';
-
-      while ((sMatch = sRegex.exec(pContent)) !== null) {
-        const offset = sMatch[1] ? parseInt(sMatch[1]) : 0; // offset within paragraph
-        const text = sMatch[2];
-
-        if (text.trim()) {
-          pText += (pText ? '' : '') + text;
-        }
-      }
-
-      if (pText.trim()) {
-        segments.push({
-          text: pText.trim().replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&'),
-          offset: pStart / 1000, // convert ms to seconds
-          duration: pDuration / 1000 // convert ms to seconds
-        });
+    let playerResponse = null;
+    for (const script of document.querySelectorAll('script')) {
+      const text = script.textContent;
+      if (text && text.includes('ytInitialPlayerResponse')) {
+        playerResponse = transcriptApi.extractJsonVar(text, 'ytInitialPlayerResponse');
+        if (playerResponse) break;
       }
     }
 
-    console.log('Parsed', segments.length, 'segments from XML');
-    if (segments.length === 0) {
-      console.log('No segments found in transcript XML');
+    // After SPA navigation the page's player response belongs to the first-loaded video.
+    const fresh = playerResponse?.videoDetails?.videoId === videoId;
+    if (!fresh) playerResponse = null;
+
+    const transcript = await transcriptApi.fetchTranscript(videoId, {
+      languages: [...(navigator.languages || [navigator.language || 'en'])],
+      playerResponse,
+      initialData: fresh ? extractYtInitialData() : null,
+      pageContextFetch: injectBridgeScript()
+    });
+
+    if (!transcript) {
+      console.log('[Transcript] No transcript available for this video');
       return null;
     }
-
-    console.log('Parsed', segments.length, 'transcript segments');
-    return { segments };
+    console.log('[Transcript] Got', transcript.segments.length, 'segments via', transcript.source);
+    return transcript;
   } catch (e) {
     console.error('Error fetching transcript:', e);
     return null;
@@ -1062,6 +977,11 @@ function createArticleElement(data) {
     article.appendChild(descSection);
   }
 
+  // Filled asynchronously by YTA.related.populate; sits above comments so they stay last
+  if (videoId && globalThis.YTA?.related?.createPlaceholder) {
+    article.appendChild(YTA.related.createPlaceholder());
+  }
+
   // Comments section
   if (comments && comments.length > 0) {
     const commentsSection = document.createElement('section');
@@ -1345,6 +1265,12 @@ function extractSubscriptionsVideos(ytInitialData) {
   const videos = [];
   if (!ytInitialData) return videos;
 
+  if (globalThis.YTA?.feed) {
+    const extracted = YTA.feed.extractVideos(ytInitialData).videos;
+    console.log('[Feed] Extracted', extracted.length, 'videos from initial data');
+    return extracted;
+  }
+
   try {
     const tabs = ytInitialData?.contents?.twoColumnBrowseResultsRenderer?.tabs;
     const tab = tabs?.find(t => t.tabRenderer?.selected) || tabs?.[0];
@@ -1599,14 +1525,26 @@ async function transformSubscriptionsPage() {
     const existing = document.getElementById('yta-wrapper');
     if (existing) existing.remove();
 
-    const listing = createListingElement(videos, 'YOUR SUBSCRIPTIONS', 'Subscriptions');
     const overlay = createOverlay(null);
-    overlay.appendChild(listing);
+    if (!globalThis.YTA?.feed) {
+      overlay.appendChild(createListingElement(videos, 'YOUR SUBSCRIPTIONS', 'Subscriptions'));
+    }
 
     if (document.body) {
       document.body.appendChild(overlay);
     } else {
       document.documentElement.appendChild(overlay);
+    }
+
+    if (globalThis.YTA?.feed) {
+      const mount = (vids, records) => {
+        const page = YTA.feed.renderFrontPage(vids, records);
+        const old = overlay.querySelector('#yta-front');
+        if (old) old.replaceWith(page);
+        else overlay.appendChild(page);
+      };
+      // Not awaited: continuation pages take seconds and must not hold the `transforming` lock.
+      YTA.feed.loadFrontPage(data, mount).catch(e => console.error('[Feed] load failed:', e));
     }
 
     setCustomFavicon();
@@ -1781,11 +1719,12 @@ async function transformWatchPage() {
 
   // Get and fetch transcript
   let transcriptParagraphs = null;
+  let transcriptData = null;
   try {
     const videoId = getVideoId();
     if (videoId) {
       console.log('Fetching transcript for video:', videoId);
-      const transcriptData = await fetchTranscript(videoId);
+      transcriptData = await fetchTranscript(videoId);
       if (transcriptData) {
         console.log('Formatting transcript...');
         transcriptParagraphs = formatTranscriptAsArticle(transcriptData, chapters);
@@ -1798,6 +1737,33 @@ async function transformWatchPage() {
     }
   } catch (e) {
     console.error('Error fetching transcript:', e);
+  }
+
+  let relatedVideos = [];
+  let transcriptText = '';
+  try {
+    const segs = transcriptData?.segments || [];
+    transcriptText = globalThis.YTA?.transcript?.segmentsToText?.(segs) || segs.map((s) => s.text).join(' ');
+    relatedVideos = YTA.related.extractRelatedVideos(extractYtInitialData()).filter((v) => v.videoId !== videoId);
+    YTA.related.queueRelated(relatedVideos);
+    if (videoId && transcriptText) {
+      YTA.related.cacheViewed({
+        videoId,
+        title,
+        channel: videoMetadata.author,
+        channelId: '',
+        publishDate: videoMetadata.publishDate || '',
+        viewCount: Number(videoMetadata.viewCount) || null,
+        description,
+        transcriptText,
+        language: transcriptData?.language || '',
+        isAutoGenerated: !!transcriptData?.isAutoGenerated,
+        thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        source: 'viewed',
+      });
+    }
+  } catch (e) {
+    console.warn('[Related] caching/queueing skipped:', e);
   }
 
   // NOW hide YouTube and show article
@@ -1833,6 +1799,15 @@ async function transformWatchPage() {
     } else {
       console.error('document.body is null, cannot insert overlay');
       document.documentElement.appendChild(overlay);
+    }
+
+    const furtherEl = article.querySelector('.yta-further');
+    if (furtherEl && videoId) {
+      YTA.related.populate(furtherEl, {
+        current: { videoId, title, channel: videoMetadata.author, description, transcriptText },
+        related: relatedVideos,
+        limit: 3,
+      });
     }
 
     // Customize favicon and document title

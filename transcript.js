@@ -251,7 +251,11 @@ globalThis.YTA = globalThis.YTA || {};
   function buildTimedTextUrl(track, fmt, translateTo) {
     let url = trackUrl(track);
     if (url.startsWith('/')) url = ORIGIN + url;
-    url = url.replace(/([?&])(fmt|xosf|tlang)=[^&]*&?/g, '$1').replace(/[?&]$/, '');
+    const qi = url.indexOf('?');
+    if (qi !== -1) {
+      const kept = url.slice(qi + 1).split('&').filter((kv) => kv && !/^(fmt|xosf|tlang)=/.test(kv));
+      url = url.slice(0, qi) + (kept.length ? '?' + kept.join('&') : '');
+    }
     url += (url.includes('?') ? '&' : '?');
     if (fmt) url += 'fmt=' + fmt;
     if (translateTo) url += (fmt ? '&' : '') + 'tlang=' + encodeURIComponent(translateTo);

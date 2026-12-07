@@ -18,8 +18,7 @@
   --yta-fs-small: 0.9375rem;
   --yta-fs-label: 0.75rem;
   --yta-lh-body: 1.6;
-  --yta-measure: 66ch;
-  --yta-max-width: 72ch;
+  --yta-max-width: 58ch;
 
   /* Spacing scale (rem) */
   --yta-space-1: 0.25rem;
@@ -375,7 +374,6 @@ html.yta-active a:hover,
 /* Responsive adjustments */
 @media (max-width: 800px) {
   :root {
-    --yta-max-width: 100%;
     --yta-fs-body: 1.125rem;
   }
 
@@ -389,6 +387,10 @@ html.yta-active a:hover,
 }
 
 @media (max-width: 600px) {
+  :root {
+    --yta-max-width: 100%;
+  }
+
   #yta-pub-header {
     padding: 0 var(--yta-space-3) var(--yta-space-3);
   }

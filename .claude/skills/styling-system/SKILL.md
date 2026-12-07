@@ -1,156 +1,52 @@
 ---
 name: styling-system
-description: Color palette, typography hierarchy, spacing, and filters for the literary magazine aesthetic
+description: Colour tokens, typography, spacing scale, dark mode and accessibility rules for the calm reading-first article style
 ---
 
 # Styling System
 
-## Color Palette
+Goal: a quiet, readable page. Warm paper, charcoal-brown text, one restrained accent, a screen-designed reading serif. Few ornaments, thin rules, comments visually secondary.
 
-Defined as CSS variables in `:root`:
+## Font
 
-```css
-:root {
-  --yta-bg: #FDF6EC;        /* ivory background (warm, off-white) */
-  --yta-text: #2D2012;      /* dark brown text (readable, not pure black) */
-  --yta-accent: #8B4513;    /* sienna brown (headings, borders, accents) */
-  --yta-font: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-  --yta-max-width: 680px;   /* typographic measure (60-80 chars per line) */
-}
-```
+Literata (OFL, variable, latin subset) is bundled in `fonts/` (`Literata-latin-var.woff2`, `Literata-Italic-latin-var.woff2`, `OFL.txt`, about 175 KB). `fonts.js` (first content script) injects the `@font-face` for family `'Literata YTA'` using `runtime.getURL`, because a content-script stylesheet has no portable extension-URL syntax across Chrome MV3 and Firefox MV2. Both manifests list `fonts/*` as web accessible; the build scripts copy `fonts.js` and `fonts/`.
+Stack: `--yta-font` = Literata, 'Literata YTA', Charter, 'Iowan Old Style', 'Sitka Text', Georgia, serif. UI/secondary text uses `--yta-font-ui` (system sans).
 
-**Rationale**:
-- Palette evokes **printed magazines and newspapers** (nostalgia, literary)
-- Warm tones (ivory + brown) are easier on eyes than cold tech colors
-- Sufficient contrast for accessibility (WCAG AA)
-- Fits the video's subject (phone addiction, offline mindfulness)
+## Tokens (`:root` in styles.css; reuse these in new sections)
 
-## Typography Hierarchy
+| Group | Variables |
+|---|---|
+| Colour | `--yta-bg`, `--yta-surface`, `--yta-text`, `--yta-text-muted`, `--yta-accent`, `--yta-link`, `--yta-link-visited`, `--yta-rule`, `--yta-focus`, `--yta-image-filter` |
+| Type | `--yta-font`, `--yta-font-ui`, `--yta-fs-body` (1.1875rem, 1.125rem under 800px), `--yta-fs-small`, `--yta-fs-label`, `--yta-lh-body` (1.6) |
+| Layout | `--yta-max-width` (58ch container, about 65 characters of text after padding; 100% under 600px) |
+| Spacing | `--yta-space-1` .25rem, `-2` .5, `-3` 1, `-4` 1.5, `-5` 2.5, `-6` 4 |
 
-| Element | Size | Weight | Color | Purpose | CSS Class |
-|---------|------|--------|-------|---------|-----------|
-| `h1` | 2.5rem | 700 | text | Main article title | none (direct) |
-| `h2` (section) | 1.5rem | 700 | accent | Chapter/section headers | `.yta-section-header` |
-| `.yta-category` | 12px | 700 | accent | "VIDEO" label above title | `.yta-category` |
-| `.yta-byline` | 14px | 500 | accent | "By Author · Views · Date" | `.yta-byline` |
-| `.yta-deck` | 1.1rem | — | text | Subtitle (description excerpt, italic) | `.yta-deck` |
-| `p` (body) | 16px | — | text | Transcript paragraphs | `.yta-transcript p` |
-| `.yta-comment-author` | 14px | 700 | accent | Comment author (uppercase) | `.yta-comment-author` |
-| `.yta-comment-text` | 15px | — | text | Comment body | `.yta-comment-text` |
+Light: bg #F7F1E6, text #2A241D (13.65:1), muted #5C5245 (6.80:1), accent/link #7A4519 (6.94:1), visited #5E3A62 (8.27:1).
+Dark (`prefers-color-scheme: dark`): bg #1E1B18, text #E6DFD2 (12.94:1), muted #ADA394 (6.89:1), accent/link #E0AD7C (8.52:1), visited #C7A3CC (7.79:1).
+`prefers-contrast: more` overrides text/bg/rules to near-black or white. Re-check ratios (WCAG AA 4.5:1 text, 3:1 large) whenever a colour changes.
 
-**Line height**: 1.8 for body (generous spacing), 1.2 for headings (tighter)
+## Hierarchy
 
-## Spacing Convention
+- Headline h1 2.25rem/600 (2rem, 1.75rem on smaller screens), `text-wrap: balance`.
+- Dek 1.25rem, muted, not italic. Byline 0.875rem sans, muted, one line. `.yta-ornament` is hidden.
+- Category, About and Reader Responses headings: small uppercase label, 0.75rem sans, 0.12em letter-spacing, muted. Small caps/uppercase only for short labels.
+- `.yta-section-header`: 1.375rem/600, text colour, no border, 2.5rem above.
+- Body: left-aligned, no justification, no indents, 1.1em paragraph spacing, no drop cap, `hyphens: manual`.
+- Comments: sans, 0.9375rem, muted, hairline separators, replies indented with a hairline left rule, no tinted boxes.
+- Thumbnail: `saturate(.8) sepia(.12)` (light), plus `brightness(.88)` in dark. No grayscale.
 
-All margins/padding use em or rem for consistency with typography scale:
+## Accessibility rules
 
-### Header Sections
-- `.yta-article-header`: 3rem bottom margin
-- `h1`: 1.5rem bottom margin
-- `.yta-deck`: 1.5rem margins
-- `.yta-byline`: 1.5rem margins
-- `.yta-ornament` (diamond): 2rem margins
+- Sizes in rem/em only so browser zoom and user font-size settings work.
+- `:focus-visible` 3px outline in `--yta-focus`; body links always underlined with `text-underline-offset`; search button tap target at least 2.75rem.
+- `prefers-reduced-motion` disables transitions; `prefers-contrast: more` strengthens colours.
 
-### Transcript Section
-- `.yta-transcript`: 3rem top, 0 bottom
-- `.yta-transcript p`: 1.5em bottom margin (em, not rem, so scales with line height)
-- `.yta-section-header`: 2.5rem top, 1.5rem bottom (with border-top separator)
-- `.yta-section-header:first-of-type`: no border-top
+## Breakpoints
 
-### Comments Section
-- `.yta-comments`: 3rem top margin
-- `.yta-comment`: 2.5em top, 1.5em padding
-- `.yta-comment-reply`: 1.5em top, 1.25em padding
+`@media (max-width: 800px)`: body 1.125rem, smaller h1. `@media (max-width: 600px)`: container 100% width, full-bleed thumbnail, tighter padding.
 
-### Description Section
-- `.yta-about`: 4rem top, 3rem bottom, 2rem padding (top/bottom), border-top/bottom
+## Sources behind the choices
 
-## Visual Filters
+WCAG 2.2 (1.4.3 contrast, 1.4.4 resize text, 1.4.12 text spacing, 1.4.8 visual presentation: 80 character lines, no justification, 1.5 line spacing, 1.5x paragraph spacing); British Dyslexia Association style guide (12-14pt or larger, 1.5 line spacing, left-aligned, avoid italics/all-caps runs, off-white background); Rello and Baeza-Yates (larger sizes and well-spaced fonts help readability); Dyson (line length around 55-75 characters); Butterick, Practical Typography (45-90 character lines, 120-145% line spacing, no justified text on the web).
 
-### Thumbnail Image
-```css
-.yta-thumbnail {
-  filter: grayscale(100%) contrast(1.15) sepia(15%);
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-}
-```
-
-**Why this filter**:
-- `grayscale(100%)` → black & white (timeless, like old newspapers)
-- `contrast(1.15)` → increase contrast (more striking, helps readability)
-- `sepia(15%)` → subtle warm tone (vintage newsprint aesthetic)
-- Combined effect: looks like a mid-century magazine photograph
-
-## Responsive Breakpoints
-
-### Desktop (800px+)
-- `--yta-max-width: 680px` (centered, leaves margins)
-- Font size: 16px
-- Full spacing (2.5rem, 3rem margins)
-- Thumbnail with full border
-
-### Tablet (600-800px)
-- `--yta-max-width: 100%` (adjusts to screen)
-- Font size: 15px (slightly smaller)
-- Paragraph margins: 1.2em (tighter)
-- Adjusted spacing
-
-### Mobile (<600px)
-- `--yta-max-width: 100%`
-- Font size: base (no additional shrink, rely on responsive font)
-- Full-bleed images (margin: -1rem to extend edges)
-- Tighter spacing (1em padding)
-- `.yta-comment-reply`: 1.5em left indent (less than desktop)
-
-**Media query breakpoints** in CSS:
-```css
-@media (max-width: 800px) { /* tablet and below */ }
-@media (max-width: 600px) { /* mobile */ }
-```
-
-## CSS Classes & Semantic Structure
-
-### Layout Classes
-- `#yta-wrapper` — fixed overlay, full viewport, scrollable
-- `#yta-article` — centered container, max-width
-- `.yta-article-header` — semantic header section
-- `.yta-transcript` — section with paragraphs
-- `.yta-about` — "About This Video" section
-- `.yta-comments` — "Reader Responses" section
-
-### Typography Classes
-- `.yta-category` — "VIDEO" label
-- `.yta-deck` — description excerpt (italicized)
-- `.yta-byline` — metadata line
-- `.yta-ornament` — decorative element (◆)
-- `.yta-section-header` — chapter heading
-- `.yta-comment-author` — comment author name
-- `.yta-comment-text` — comment body
-
-### State Classes
-- `.yta-comment:last-child` — no border-bottom
-- `.yta-section-header:first-of-type` — no border-top
-
-## Design Principles
-
-1. **Literary magazine aesthetic** — serif font, warm colors, generous whitespace
-2. **Readability first** — adequate contrast, large text, generous line-height
-3. **Minimal hierarchy** — few font sizes, clear distinction via size + color
-4. **Responsive by default** — CSS Grid not used (simplicity), media queries for major breakpoints
-5. **No dark mode** — brand is light/warm (fits content about mindfulness)
-6. **Filter over re-photograph** — apply CSS filters to existing images rather than generating new assets
-
-## Common Styling Gotchas
-
-**Gotcha 1**: Don't use `display: none;` in CSS for interactive elements, use `visibility: hidden;` or set to empty `display`.
-
-**Gotcha 2**: Margin collapse — nested margins can collapse unexpectedly. Use padding on containers to force spacing.
-
-**Gotcha 3**: `max-width: 100%` on images with `aspect-ratio` — the aspect ratio reserve applies, even if image doesn't load.
-
-**Gotcha 4**: Relative font sizes (`em`) vs absolute (`rem`) — use `em` for paragraph margins (scales with text), `rem` for overall spacing (independent of font size).
-
----
-
-**Use this skill** when adjusting the aesthetic, changing the color palette, adding new sections, or debugging responsive layout.
+Gotchas: margin collapse, `aspect-ratio` reserves space on failed images, use `visibility` over `display:none` for interactive elements.
