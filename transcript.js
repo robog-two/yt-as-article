@@ -14,6 +14,9 @@ globalThis.YTA = globalThis.YTA || {};
       client: { clientName: 'ANDROID', clientVersion: '21.26.364', androidSdkVersion: 30, osName: 'Android', osVersion: '11' } },
     { id: 'ios', name: 5, ua: 'com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
       client: { clientName: 'IOS', clientVersion: '21.26.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82' } },
+    { id: 'android_vr', name: 28,
+      ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+      client: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12L' } },
     { id: 'web_embedded', name: 56, ua: SAFARI_UA,
       client: { clientName: 'WEB_EMBEDDED_PLAYER', clientVersion: WEB_VERSION }, embed: true },
     { id: 'mweb', name: 2,
@@ -21,9 +24,6 @@ globalThis.YTA = globalThis.YTA || {};
       client: { clientName: 'MWEB', clientVersion: '2.20260708.05.00' } },
     { id: 'web', name: 1, client: { clientName: 'WEB', clientVersion: WEB_VERSION } },
     { id: 'tv_simply', name: 75, client: { clientName: 'TVHTML5_SIMPLY', clientVersion: '1.0' } },
-    { id: 'android_vr', name: 28,
-      ua: 'com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
-      client: { clientName: 'ANDROID_VR', clientVersion: '1.65.10', deviceMake: 'Oculus', deviceModel: 'Quest 3', androidSdkVersion: 32, osName: 'Android', osVersion: '12L' } },
   ];
 
   const MAX_REQUESTS = 14;
@@ -456,30 +456,52 @@ globalThis.YTA = globalThis.YTA || {};
     };
   }
 
+  function setPageError(videoId, reason) {
+    if (YTA.transcript) YTA.transcript.lastPageError = reason ? { videoId, reason } : null;
+    return null;
+  }
+
+  function titleFromHtml(html) {
+    const og = /<meta\s+(?:property|name)="(?:og:title|title)"\s+content="([^"]*)"/i.exec(html)?.[1];
+    const t = og || /<title>([^<]*)<\/title>/i.exec(html)?.[1]?.replace(/\s*-\s*YouTube\s*$/, '');
+    return t ? decodeEntities(t).trim() : '';
+  }
+
   async function fetchVideoPage(videoId, fetchImpl) {
     const f = fetchImpl || globalThis.fetch?.bind(globalThis);
-    if (!f || !/^[\w-]{11}$/.test(String(videoId || ''))) return null;
+    if (!f || !/^[\w-]{11}$/.test(String(videoId || ''))) return setPageError(videoId, 'network');
     const hl = baseLang(globalThis.navigator?.languages?.[0] || 'en') || 'en';
     const url = `${ORIGIN}/watch?v=${encodeURIComponent(videoId)}&hl=${hl}&bpctr=9999999999&has_verified=1`;
     try {
       const res = await f(url, { credentials: 'include', headers: { 'Accept-Language': hl } });
       const html = await res.text();
-      if (!res.ok) { console.warn(LOG, 'watch page HTTP', res.status); return null; }
       const blocked = detectBlockedPage(html, res.url);
-      if (blocked) { console.warn(LOG, 'watch page blocked: [flag:' + blocked + ']'); return null; }
+      if (blocked) { console.warn(LOG, 'watch page blocked: [flag:' + blocked + ']'); return setPageError(videoId, 'blocked'); }
+      if (res.status === 429 || res.status === 403) { console.warn(LOG, 'watch page HTTP', res.status, '[flag:blocked]'); return setPageError(videoId, 'blocked'); }
+      if (res.status === 404 || res.status === 410) return setPageError(videoId, 'unavailable');
+      if (!res.ok) { console.warn(LOG, 'watch page HTTP', res.status); return setPageError(videoId, 'network'); }
       const parsed = parseWatchHtml(html);
-      if (!parsed.playerResponse) { console.warn(LOG, 'watch page had no ytInitialPlayerResponse'); return null; }
+      const pr = parsed.playerResponse;
+      if (!pr) { console.warn(LOG, 'watch page had no ytInitialPlayerResponse'); return setPageError(videoId, 'network'); }
+      const status = pr.playabilityStatus?.status;
+      if (status && status !== 'OK' && status !== 'LIVE_STREAM_OFFLINE') {
+        console.warn(LOG, 'video not playable:', status, pr.playabilityStatus?.reason || '');
+        return setPageError(videoId, 'unavailable');
+      }
+      const metadata = buildMetadata(videoId, pr, parsed.initialData);
+      metadata.title = metadata.title || titleFromHtml(html) || videoId;
+      setPageError(videoId, null);
       return {
         html,
-        playerResponse: parsed.playerResponse,
+        playerResponse: pr,
         initialData: parsed.initialData,
         apiKey: parsed.apiKey,
-        visitorData: parsed.visitorData || parsed.playerResponse?.responseContext?.visitorData || null,
-        metadata: buildMetadata(videoId, parsed.playerResponse, parsed.initialData),
+        visitorData: parsed.visitorData || pr.responseContext?.visitorData || null,
+        metadata,
       };
     } catch (e) {
       console.warn(LOG, 'watch page fetch failed:', e.message);
-      return null;
+      return setPageError(videoId, 'network');
     }
   }
 
@@ -600,6 +622,7 @@ globalThis.YTA = globalThis.YTA || {};
     buildTimedTextUrl,
     detectBlockedPage,
     CLIENTS,
+    lastPageError: null,
   };
 })();
 
