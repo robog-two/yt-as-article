@@ -21,6 +21,7 @@
         "*://*.youtube.com/*"
       ],
       "js": [
+        "fonts.js",
         "classifier.js",
         "transcript.js",
         "store.js",
@@ -46,5 +47,15 @@
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
-  }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "fonts/*"
+      ],
+      "matches": [
+        "*://*.youtube.com/*"
+      ]
+    }
+  ]
 }

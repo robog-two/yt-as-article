@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Transform YouTube videos into readable articles",
   "scripts": {
-    "build:chrome": "mkdir -p dist/chrome/icons && cp background.js classifier.js transcript.js store.js feed.js related.js content.js styles.css popup.html popup.js dist/chrome/ && cp manifest.json dist/chrome/ && cp icons/*.png dist/chrome/icons/ && cd dist/chrome && zip -r ../yt-as-article-chrome.zip .",
-    "build:firefox": "mkdir -p dist/firefox/icons && cp background.js classifier.js transcript.js store.js feed.js related.js content.js styles.css popup.html popup.js dist/firefox/ && cp manifest.firefox.json dist/firefox/manifest.json && cp icons/*.png dist/firefox/icons/ && cd dist/firefox && zip -r ../yt-as-article-firefox.zip .",
+    "build:chrome": "mkdir -p dist/chrome/icons dist/chrome/fonts && cp fonts.js background.js classifier.js transcript.js store.js feed.js related.js content.js styles.css popup.html popup.js dist/chrome/ && cp manifest.json dist/chrome/ && cp icons/*.png dist/chrome/icons/ && cp fonts/* dist/chrome/fonts/ && cd dist/chrome && zip -r ../yt-as-article-chrome.zip .",
+    "build:firefox": "mkdir -p dist/firefox/icons dist/firefox/fonts && cp fonts.js background.js classifier.js transcript.js store.js feed.js related.js content.js styles.css popup.html popup.js dist/firefox/ && cp manifest.firefox.json dist/firefox/manifest.json && cp icons/*.png dist/firefox/icons/ && cp fonts/* dist/firefox/fonts/ && cd dist/firefox && zip -r ../yt-as-article-firefox.zip .",
     "build": "rm -rf dist && npm run build:chrome && npm run build:firefox",
     "test": "node --test tests/"
   },
