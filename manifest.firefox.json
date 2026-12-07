@@ -5,10 +5,16 @@
   "description": "Transform YouTube videos into readable articles",
   "permissions": [
     "*://*.youtube.com/*",
-    "storage"
+    "*://i.ytimg.com/*",
+    "storage",
+    "unlimitedStorage",
+    "alarms"
   ],
   "background": {
     "scripts": [
+      "classifier.js",
+      "transcript.js",
+      "store.js",
       "background.js"
     ]
   },
@@ -18,6 +24,11 @@
         "*://*.youtube.com/*"
       ],
       "js": [
+        "classifier.js",
+        "transcript.js",
+        "store.js",
+        "feed.js",
+        "related.js",
         "content.js"
       ],
       "css": [

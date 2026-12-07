@@ -1,3 +1,7 @@
+if (typeof importScripts === 'function') {
+  importScripts('classifier.js', 'transcript.js', 'store.js');
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.set({ enabled: true });
 });

@@ -1,0 +1,1 @@
+globalThis.YTA = globalThis.YTA || {};
