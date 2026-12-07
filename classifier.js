@@ -278,8 +278,8 @@ YTA.classifier = (() => {
   }
 
   const SAME_CATEGORY_BONUS = 0.15;
-  const TARGET_CHANNEL_PENALTY = 0.08;
-  const PICKED_CHANNEL_PENALTY = 0.06;
+  const TARGET_CHANNEL_PENALTY = 0.1;
+  const PICKED_CHANNEL_PENALTY = 0.12;
 
   function findSimilar(target, candidates, { limit = 3 } = {}) {
     if (!target || !Array.isArray(candidates) || limit <= 0) return [];

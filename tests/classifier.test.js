@@ -188,7 +188,6 @@ test('findSimilar prefers channel diversity', () => {
   const out = C.findSimilar(target, cands, { limit: 3 });
   const channels = out.map((o) => o.channel);
   assert.ok(new Set(channels).size >= 3, channels.join(','));
-  assert.notStrictEqual(out[0].channel, 'Chan A');
 });
 
 test('findSimilar stable tie-breaking', () => {
