@@ -253,3 +253,14 @@ Rendered as:
 ---
 
 **Use this skill** when debugging transcript formatting, adjusting silence-gap thresholds, or understanding how chapters are detected and inserted.
+
+## Paragraph segmentation (current — paragraphs.js)
+
+`formatTranscriptAsArticle` delegates to `YTA.paragraphs.segment(segments, { chapters })`; the silence-gap code below it is only a fallback (CJK/space-less text, or the module missing).
+
+1. **Clean** — drop `[Music]`/♪/(applause); `>>`, `- `, `NAME:` become speaker-change cues.
+2. **Sentences** — punctuated text is split with abbreviation/decimal/initials rules. Unpunctuated ASR (<1.5 terminators per 100 words) gets pseudo-sentences from an adaptive pause threshold (0.9 × p65 of this video's gaps, clamped 0.3–1.5s) and discourse markers, 6–38 words, never breaking after dangling function words; they are capitalised and given a period.
+3. **Boundary score** before each sentence = TextTiling depth (Hearst 1997; tf-idf block cosine, k=3–6) ×1.0 + normalised pause ×0.7 + discourse marker ×0.6 + speaker cue ×1.2.
+4. **Choose** — exact DP per chapter section maximising Σ(score − 0.85) minus a log-length cost around 90 words (soft 40–160, hard max 220). Chapter starts are forced boundaries; a straddling sentence is never split.
+
+All knobs live in `YTA.paragraphs.DEFAULTS`. ~40ms for a 30k-word transcript. Output shape is unchanged: `[{ type, title?, timeInSeconds?, paragraphs }]`.

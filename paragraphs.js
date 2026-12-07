@@ -150,14 +150,14 @@ globalThis.YTA.paragraphs = (() => {
   }
 
   function norm(tok) {
-    return tok.toLowerCase().replace(/’/g, "'").replace(/[^a-z']/g, '');
+    return tok.toLowerCase().replace(/[^a-z'\u2019]/g, '').replace(/\u2019/g, "'");
   }
 
   // Marker weight for a sentence/phrase starting at words[i] (words are {w}).
   function markerAt(words, i, end) {
-    const a = norm(words[i].w);
-    const b = i + 1 < end ? norm(words[i + 1].w) : '';
-    const c = i + 2 < end ? norm(words[i + 2].w) : '';
+    const a = words[i].n;
+    const b = i + 1 < end ? words[i + 1].n : '';
+    const c = i + 2 < end ? words[i + 2].n : '';
     const tries = [b && c ? a + ' ' + b + ' ' + c : '', b ? a + ' ' + b : '', a];
     for (const t of tries) if (t && MARKERS.has(t)) return MARKERS.get(t);
     return 0;
@@ -191,11 +191,17 @@ globalThis.YTA.paragraphs = (() => {
       const gap = prevEnd === null ? 0 : Math.max(0, offset - prevEnd);
       let first = true;
       const kept = [];
-      for (const tok of toks) if (/^>>+$/.test(tok)) cue = true; else kept.push(tok.replace(/^>>+/, ''));
+      const hasArrow = t.includes('>>');
+      for (const tok of toks) {
+        if (!hasArrow) kept.push(tok);
+        else if (/^>>+$/.test(tok)) cue = true;
+        else kept.push(tok.replace(/^>>+/, ''));
+      }
       kept.forEach((tok, k) => {
         if (!tok) return;
         words.push({
           w: tok,
+          n: norm(tok),
           seg: si,
           t: offset + (duration * k) / kept.length,
           gap: first ? gap : 0,
@@ -213,7 +219,7 @@ globalThis.YTA.paragraphs = (() => {
     const gaps = [];
     for (const w of words) if (w.gap > 0.05) gaps.push(w.gap);
     gaps.sort((a, b) => a - b);
-    const thr = Math.min(1.5, Math.max(0.3, percentile(gaps, 0.65)));
+    const thr = Math.min(1.5, Math.max(0.3, percentile(gaps, 0.65) * 0.9));
     const ref = Math.min(2.5, Math.max(0.6, percentile(gaps, 0.9)));
     return { threshold: thr, reference: ref };
   }
@@ -232,7 +238,7 @@ globalThis.YTA.paragraphs = (() => {
       const w = words[i];
       let brk = false;
       const mk = markerAt(words, i, b);
-      const dangling = DANGLING.has(norm(words[i - 1].w));
+      const dangling = DANGLING.has(words[i - 1].n);
       if (forced && forced.has(i)) brk = true;
       else if (dangling && cur < maxW + 12) {
         i++;
@@ -309,15 +315,6 @@ globalThis.YTA.paragraphs = (() => {
       if (b - a > opts.runOnWords) {
         ranges = pseudoRanges(words, a, b, stats.threshold, opts, cuts);
         ranges = ranges.length ? ranges : [[a, b]];
-      } else if (forced) {
-        const inner = [];
-        for (let i = a + 1; i < b; i++) if (forced.has(i)) inner.push(i);
-        if (inner.length) {
-          ranges = [];
-          let s = a;
-          for (const c of inner) { ranges.push([s, c]); s = c; }
-          ranges.push([s, b]);
-        }
       }
       const split = ranges.length > 1;
       for (const [x, y] of ranges) {
@@ -355,11 +352,13 @@ globalThis.YTA.paragraphs = (() => {
       for (const t of m.keys()) df.set(t, (df.get(t) || 0) + 1);
       return m;
     });
-    const idf = (t) => Math.log(1 + n / df.get(t));
+    const idfOf = new Map();
+    for (const [t, d] of df) idfOf.set(t, Math.log(1 + n / d));
+    for (const m of tfs) for (const [t, c] of m) m.set(t, c * idfOf.get(t));
     const block = (from, to) => {
       const m = new Map();
       for (let i = Math.max(0, from); i < Math.min(n, to); i++) {
-        for (const [t, c] of tfs[i]) m.set(t, (m.get(t) || 0) + c * idf(t));
+        for (const [t, c] of tfs[i]) m.set(t, (m.get(t) || 0) + c);
       }
       return m;
     };
@@ -369,7 +368,7 @@ globalThis.YTA.paragraphs = (() => {
     for (let g = 1; g < n; g++) {
       const lo = g > 1 ? raw[g - 1] : raw[g];
       const hi = g < n - 1 ? raw[g + 1] : raw[g];
-      s[g] = (lo + raw[g] + hi) / 3;
+      s[g] = 0.2 * lo + 0.6 * raw[g] + 0.2 * hi;
     }
     for (let g = 1; g < n; g++) {
       let l = g;
